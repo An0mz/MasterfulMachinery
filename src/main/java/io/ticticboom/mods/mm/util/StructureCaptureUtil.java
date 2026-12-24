@@ -1,16 +1,20 @@
 package io.ticticboom.mods.mm.util;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.IControllerPart;
+import io.ticticboom.mods.mm.model.PortModel;
+import io.ticticboom.mods.mm.port.IPortPart;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,6 +33,8 @@ import java.util.*;
 public class StructureCaptureUtil {
 
     private static final Set<String> SHAPE_PROPERTIES = Set.of("half", "type", "shape", "face", "attachment", "hinge", "rotation", "orientation", "connection");
+
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private static final char[] KEYS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
 
@@ -78,8 +84,12 @@ public class StructureCaptureUtil {
             for (int z = minZ; z <= maxZ; z++) {
                 for (int x = minX; x <= maxX; x++) {
                     BlockPos pos = new BlockPos(x, y, z);
-                    if (serverLevel.isLoaded(pos) && serverLevel.getBlockState(pos).getBlock() instanceof IControllerPart part
-                            && (controllerPos == null || pos.getY() < controllerPos.getY())) {
+                    if (serverLevel.isLoaded(pos) && serverLevel.getBlockState(pos).getBlock() instanceof IControllerPart part) {
+                        if (controllerPos != null) {
+                            r.success = false;
+                            r.error = "More than one machine controller between the two corners. Select one machine at a time";
+                            return r;
+                        }
                         foundController = Ref.id(part.getModel().id());
                         controllerPos = pos;
                     }
@@ -87,16 +97,22 @@ public class StructureCaptureUtil {
             }
         }
 
+        if (foundController == null) {
+            r.success = false;
+            r.error = "No machine controller between the two corners. Include the controller and try again";
+            return r;
+        }
+
         int rotation = 0;
-        BlockState controllerState = foundController != null ? serverLevel.getBlockState(controllerPos) : null;
-        if (controllerState != null && controllerState.hasProperty(HorizontalDirectionalBlock.FACING)) {
+        BlockState controllerState = serverLevel.getBlockState(controllerPos);
+        if (controllerState.hasProperty(HorizontalDirectionalBlock.FACING)) {
             rotation = switch (controllerState.getValue(HorizontalDirectionalBlock.FACING)) {
                 case EAST -> 90;
                 case SOUTH -> 180;
                 case WEST -> 270;
                 default -> 0;
             };
-        } else if (foundController != null) {
+        } else {
             int ctrlRelX = controllerPos.getX() - minX;
             int ctrlRelZ = controllerPos.getZ() - minZ;
             for (int cand : new int[]{0,90,180,270}) {
@@ -126,23 +142,11 @@ public class StructureCaptureUtil {
                         return r;
                     }
                     var state = serverLevel.getBlockState(pos);
-                    Block b = state.getBlock();
                     String key = "minecraft:air";
-                    String blockId = key;
-                    JsonArray props = new JsonArray();
-                    if (!b.equals(net.minecraft.world.level.block.Blocks.AIR)) {
-                        ResourceLocation rl = BuiltInRegistries.BLOCK.getKey(b);
-                        if (rl != null) key = rl.toString(); else key = b.toString();
-                        blockId = key;
-                        // Always ignore podzol (treat as air)
-                        if ("minecraft:podzol".equals(key)) {
-                            key = "minecraft:air";
-                        } else if (!(b instanceof IControllerPart) && (rl == null || !Ref.ID.equals(rl.getNamespace()))) {
-                            props = orientationProperties(BlockStateRotation.rotate(state, stateRotation));
-                            if (!props.isEmpty()) {
-                                key = key + props;
-                            }
-                        }
+                    JsonObject def = null;
+                    if (!state.isAir() && !state.is(Blocks.PODZOL)) {
+                        def = keyDefinition(state, stateRotation);
+                        key = def.toString();
                     }
 
                     int relX = x - minX;
@@ -158,6 +162,10 @@ public class StructureCaptureUtil {
                             r.error = "Max blocks exceeded: " + count + " > " + maxBlocks;
                             return r;
                         }
+                        if (pos.equals(controllerPos)) {
+                            grid[relY][relZ][relX] = 'C';
+                            continue;
+                        }
                         Character chr = keyMap.get(key);
                         if (chr == null) {
                             // limit check: available characters minus reserved 'C'
@@ -166,45 +174,9 @@ public class StructureCaptureUtil {
                                 r.error = "Too many unique block types (>" + (KEYS.length - 1) + ")";
                                 return r;
                             }
-                            boolean isControllerBlock = serverLevel.getBlockState(pos).getBlock() instanceof IControllerPart;
-                            if (isControllerBlock) {
-                                chr = 'C';
-                                if (usedChars.contains(chr)) {
-                                    // remap existing owner of 'C'
-                                    String otherKey = null;
-                                    for (var e2 : keyMap.entrySet()) {
-                                        if (e2.getValue().charValue() == chr.charValue()) {
-                                            otherKey = e2.getKey();
-                                            break;
-                                        }
-                                    }
-                                    if (otherKey != null) {
-                                        char newChar = pickNextKey(usedChars);
-                                        keyMap.put(otherKey, newChar);
-                                        JsonObject moved = keyDefs.remove(chr);
-                                        if (moved != null) {
-                                            keyDefs.put(newChar, moved);
-                                        } else {
-                                            JsonObject defMoved = new JsonObject();
-                                            defMoved.addProperty("block", otherKey);
-                                            keyDefs.put(newChar, defMoved);
-                                        }
-                                        usedChars.remove(chr);
-                                        usedChars.add(newChar);
-                                    }
-                                }
-                            } else {
-                                chr = pickNextKey(usedChars);
-                            }
+                            chr = pickNextKey(usedChars);
                             keyMap.put(key, chr);
-                            if (chr != 'C') {
-                                JsonObject def = new JsonObject();
-                                def.addProperty("block", blockId);
-                                if (!props.isEmpty()) {
-                                    def.add("properties", props);
-                                }
-                                keyDefs.put(chr, def);
-                            }
+                            keyDefs.put(chr, def);
                             usedChars.add(chr);
                         }
                         grid[relY][relZ][relX] = chr;
@@ -263,49 +235,33 @@ public class StructureCaptureUtil {
         }
 
         // build JSON layout object from rotatedGrid
+        String machineId = foundController.getPath();
+        if (machineId.endsWith("_controller")) {
+            machineId = machineId.substring(0, machineId.length() - "_controller".length());
+        }
         JsonObject root = new JsonObject();
-        root.addProperty("name", "captured_structure");
-        JsonObject layout = new JsonObject();
+        root.addProperty("name", getString(machineId));
+        root.addProperty("controllerIds", foundController.toString());
         JsonArray layersArray = new JsonArray();
         for (int y = dy - 1; y >= 0; y--) {
             JsonArray layerArr = new JsonArray();
             for (int z = 0; z < finalDz; z++) {
-                StringBuilder row = new StringBuilder();
-                for (int x = 0; x < finalDx; x++) {
-                    row.append(rotatedGrid[y][z][x]);
-                }
-                layerArr.add(row.toString());
+                layerArr.add(new String(rotatedGrid[y][z]));
             }
             layersArray.add(layerArr);
         }
-        layout.add("layers", layersArray);
+        root.add("layout", layersArray);
         JsonObject keyJson = new JsonObject();
         for (var e : keyDefs.entrySet()) {
             keyJson.add(String.valueOf(e.getKey()), e.getValue());
         }
-        layout.add("key", keyJson);
-        root.add("layout", layout);
-
-        // if a controller was found, add controllerId and rotated offset
-        if (foundController != null && controllerPos != null) {
-            int offX = controllerPos.getX() - minX;
-            int offY = controllerPos.getY() - minY;
-            int offZ = controllerPos.getZ() - minZ;
-            int rx = offX, rz = offZ;
-            if (rotation == 90) { rx = offZ; rz = dx - 1 - offX; }
-            else if (rotation == 180) { rx = dx - 1 - offX; rz = dz - 1 - offZ; }
-            else if (rotation == 270) { rx = dz - 1 - offZ; rz = offX; }
-            JsonArray off = new JsonArray();
-            off.add(rx); off.add(offY); off.add(rz);
-            root.addProperty("controllerId", foundController.toString());
-            root.add("controllerOffset", off);
-        }
+        root.add("key", keyJson);
 
         // create kubejs script
         String baseName = getNextBaseName(playerName);
 
-        String jsonString = new Gson().toJson(root);
-        String js = buildKubeJs(baseName, root, keyDefs);
+        String jsonString = GSON.toJson(root);
+        String js = buildKubeJs("mm:" + machineId + "_structure", root);
 
         try {
             Path outDir = Paths.get("config", "mm", "structures");
@@ -374,75 +330,69 @@ public class StructureCaptureUtil {
         throw new IllegalStateException("No available key characters");
     }
 
-    private static String buildKubeJs(String id, JsonObject root, Map<Character, JsonObject> keyDefs) {
+    private static String buildKubeJs(String id, JsonObject root) {
         StringBuilder sb = new StringBuilder();
         sb.append("// priority: 1\n");
         sb.append("MMEvents.createStructures((event) => {\n");
         sb.append("  event\n");
-        // prefer controller name (if present) for create id and display name
-        String createIdFinal = id;
-        if (root.has("controllerId") && !root.get("controllerId").getAsString().isBlank()) {
-            String controllerIdStr = root.get("controllerId").getAsString();
-            String base = controllerIdStr.contains(":" ) ? controllerIdStr.substring(controllerIdStr.indexOf(":") + 1) : controllerIdStr;
-            if (base.endsWith("_controller")) base = base.substring(0, base.length() - "_controller".length());
-            createIdFinal = base + "_structure";
-            sb.append("    .create('mm:").append(createIdFinal).append("')\n");
-            sb.append("    .controllerId('").append(controllerIdStr).append("')\n");
-            String displayName = getString(base);
-            sb.append("    .name('").append(displayName).append("')\n");
-        } else {
-            if (!createIdFinal.endsWith("_structure")) createIdFinal = createIdFinal + "_structure";
-            sb.append("    .create('mm:").append(createIdFinal).append("')\n");
-            if (root.has("controllerId")) {
-                sb.append("    .controllerId('").append(root.get("controllerId").getAsString()).append("')\n");
-            } else {
-                sb.append("    .controllerId('')\n");
-            }
-            String rawName = root.has("name") ? root.get("name").getAsString() : "";
-            if (rawName == null || rawName.isBlank()) {
-                String base = createIdFinal;
-                if (base.endsWith("_structure")) base = base.substring(0, base.length() - "_structure".length());
-                rawName = base;
-            }
-            String displayName = getString(rawName);
-            sb.append("    .name('").append(displayName).append("')\n");
-        }
+        sb.append("    .create('").append(id).append("')\n");
+        sb.append("    .controllerId('").append(root.get("controllerIds").getAsString()).append("')\n");
+        sb.append("    .name('").append(root.get("name").getAsString()).append("')\n");
         sb.append("    .layout((a) => {\n");
-        var layers = root.getAsJsonObject("layout").getAsJsonArray("layers");
-        for (int i = 0; i < layers.size(); i++) {
-            sb.append("      a.layer([");
-            var arr = layers.get(i).getAsJsonArray();
-            sb.append("\n");
-            for (int r = 0; r < arr.size(); r++) {
-                sb.append("        '").append(arr.get(r).getAsString().replace("'", "\\'"))
-                        .append(r == arr.size() - 1 ? "'\n" : "',\n");
+        for (JsonElement layer : root.getAsJsonArray("layout")) {
+            sb.append("      a.layer([\n");
+            for (JsonElement row : layer.getAsJsonArray()) {
+                sb.append("        '").append(row.getAsString()).append("',\n");
             }
-            sb.append("      ]")
-                    .append(" )\n");
+            sb.append("      ])\n");
         }
-        sb.append("      ");
-        // keys (skip controller 'C' — it must not be present under key definitions)
-        for (var e : keyDefs.entrySet()) {
-            char chr = e.getKey();
-            JsonObject def = e.getValue();
-            sb.append("        .key('").append(chr).append("', {\n");
-            sb.append("          block: '").append(def.get("block").getAsString()).append("',\n");
-            if (def.has("properties")) {
-                sb.append("          properties: [");
-                var props = def.getAsJsonArray("properties");
-                for (int i = 0; i < props.size(); i++) {
-                    var prop = props.get(i).getAsJsonObject();
-                    if (i > 0) sb.append(", ");
-                    sb.append("{ property: '").append(prop.get("property").getAsString())
-                            .append("', value: '").append(prop.get("value").getAsString()).append("' }");
-                }
-                sb.append("],\n");
-            }
-            sb.append("        })\n");
+        for (var entry : root.getAsJsonObject("key").entrySet()) {
+            sb.append("      a.key('").append(entry.getKey()).append("', ").append(toJs(entry.getValue())).append(")\n");
         }
         sb.append("    });\n");
         sb.append("});\n");
         return sb.toString();
+    }
+
+    private static String toJs(JsonElement json) {
+        if (json.isJsonObject()) {
+            var parts = new StringJoiner(", ", "{ ", " }");
+            json.getAsJsonObject().entrySet().forEach(e -> parts.add(e.getKey() + ": " + toJs(e.getValue())));
+            return parts.toString();
+        }
+        if (json.isJsonArray()) {
+            var parts = new StringJoiner(", ", "[", "]");
+            json.getAsJsonArray().forEach(e -> parts.add(toJs(e)));
+            return parts.toString();
+        }
+        return json.getAsJsonPrimitive().isString() ? "'" + json.getAsString() + "'" : json.toString();
+    }
+
+    private static JsonObject keyDefinition(BlockState state, Rotation rotation) {
+        var def = new JsonObject();
+        if (state.getBlock() instanceof IPortPart part) {
+            PortModel port = part.getModel();
+            boolean sided = PortUtils.sided(port.type());
+            String suffix = port.input() ? "_input" : "_output";
+            String id = port.id();
+            if (sided && id.endsWith(suffix)) {
+                id = id.substring(0, id.length() - suffix.length());
+            }
+            def.addProperty("port", Ref.id(id).toString());
+            if (sided) {
+                def.addProperty("input", port.input());
+            }
+            return def;
+        }
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        def.addProperty("block", id.toString());
+        if (!Ref.ID.equals(id.getNamespace())) {
+            var props = orientationProperties(BlockStateRotation.rotate(state, rotation));
+            if (!props.isEmpty()) {
+                def.add("properties", props);
+            }
+        }
+        return def;
     }
 
     private static JsonArray orientationProperties(BlockState state) {
@@ -475,10 +425,3 @@ public class StructureCaptureUtil {
     }
 
 }
-
-
-
-
-
-
-

@@ -16,6 +16,12 @@ The format is based on "Keep a Changelog" and this project follows [Semantic Ver
 
 ### Fixed
 - Glowing blocks now follow the shape of stairs and other partial blocks.
+- Structures saved with the Multiblock Saver work without editing. The JSON goes in
+  `kubejs/data/<your pack>/mm/structures/` and the script in `kubejs/server_scripts/`. Save again to replace
+  JSON files from older versions, which never loaded.
+- The Multiblock Saver saves ports as ports instead of plain blocks, and ignores cave air.
+- The Multiblock Saver says so when the selection has no controller or more than one, instead of saving a
+  structure that cannot load.
 
 ## [1.21.1-0.19.1] - 2026-11-26
 
