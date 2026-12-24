@@ -11,7 +11,7 @@ It allows modpack developers to create custom multiblock machines through data/c
 ## Links
 
 - CurseForge: https://www.curseforge.com/minecraft/mc-mods/masterful-machinery-fork
-- Documentation: https://frozengalaxy.github.io/masterful-machinery-wiki/
+- Documentation: https://github.com/An0mz/MasterfulMachinery/tree/feature/1.21.1-neoforge/docs
 - Source: https://github.com/BOLTMAGIC/MasterfulMachinery
 - Building a machine, step by step: [docs/example.md](docs/example.md)
 - Every key and option: [docs/reference.md](docs/reference.md)
