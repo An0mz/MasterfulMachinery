@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and this project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.21.1-0.20.0] - 2026-12-24
 
 ### Added
 - **Rotate effects.** Beams and particles can be tilted and turned, for example to lay the Reactor core
