@@ -3,21 +3,27 @@ package io.ticticboom.mods.mm.client.fx;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 public final class GlowLayer implements FxLayer {
+    private static final int MAX_BOXES = 24;
+    private static final List<AABB> FULL = List.of(new AABB(0, 0, 0, 1, 1, 1));
+
     private final ResourceLocation texture;
     private final String at;
     private final boolean halo;
@@ -105,38 +111,18 @@ public final class GlowLayer implements FxLayer {
             FxLog.warnOnce("Glow layer: faces mode needs a non-empty area anchor named '{}'", at);
             return null;
         }
-        var set = new LongOpenHashSet(cells);
-        var list = new ArrayList<double[]>();
-        var owners = new ArrayList<Long>();
-        var dirs = new ArrayList<Direction>();
-        for (long cell : cells) {
-            for (Direction listed : faces) {
-                Direction dir = shared.rotation.rotate(listed);
-                if (outerOnly && set.contains(BlockPos.offset(cell, dir))) {
-                    continue;
-                }
-                double[] q = new double[18];
-                face(q, BlockPos.getX(cell), BlockPos.getY(cell), BlockPos.getZ(cell), dir, 0, 0, 0, 1, 1, 1);
-                list.add(q);
-                owners.add(cell);
-                dirs.add(dir);
-            }
-        }
-        if (list.isEmpty()) {
+        var faces = new Faces(cells, shared);
+        if (faces.quads.length == 0) {
             FxLog.warnOnce("Glow layer: no faces to draw for '{}'", at);
             return null;
         }
-        long[] cellOf = new long[owners.size()];
-        for (int i = 0; i < cellOf.length; i++) {
-            cellOf[i] = owners.get(i);
-        }
-        return new Faces(list.toArray(new double[0][]), cellOf, dirs.toArray(new Direction[0]), shared.seed());
+        return faces;
     }
 
-    private void face(double[] result, int x, int y, int z, Direction dir, double bx0, double by0, double bz0, double bx1, double by1, double bz1) {
+    private double[] face(int x, int y, int z, Direction dir, AABB r, AABB surface) {
         double o = offset;
-        double x0 = x + bx0, x1 = x + bx1, y0 = y + by0, y1 = y + by1, z0 = z + bz0, z1 = z + bz1;
-        double[] q = switch (dir) {
+        double x0 = x + r.minX, x1 = x + r.maxX, y0 = y + r.minY, y1 = y + r.maxY, z0 = z + r.minZ, z1 = z + r.maxZ;
+        double[] corners = switch (dir) {
             case UP -> new double[]{x0, y1 + o, z1, x1, y1 + o, z1, x1, y1 + o, z0, x0, y1 + o, z0};
             case DOWN -> new double[]{x0, y0 - o, z0, x1, y0 - o, z0, x1, y0 - o, z1, x0, y0 - o, z1};
             case NORTH -> new double[]{x1, y1, z0 - o, x1, y0, z0 - o, x0, y0, z0 - o, x0, y1, z0 - o};
@@ -144,13 +130,42 @@ public final class GlowLayer implements FxLayer {
             case WEST -> new double[]{x0 - o, y1, z0, x0 - o, y0, z0, x0 - o, y0, z1, x0 - o, y1, z1};
             case EAST -> new double[]{x1 + o, y1, z1, x1 + o, y0, z1, x1 + o, y0, z0, x1 + o, y1, z0};
         };
-        System.arraycopy(q, 0, result, 0, 12);
-        result[12] = dir.getStepX();
-        result[13] = dir.getStepY();
-        result[14] = dir.getStepZ();
-        result[15] = (x0 + x1) / 2 + dir.getStepX() * ((x1 - x0) / 2 + o);
-        result[16] = (y0 + y1) / 2 + dir.getStepY() * ((y1 - y0) / 2 + o);
-        result[17] = (z0 + z1) / 2 + dir.getStepZ() * ((z1 - z0) / 2 + o);
+        double[] q = Arrays.copyOf(corners, 22);
+        q[12] = dir.getStepX();
+        q[13] = dir.getStepY();
+        q[14] = dir.getStepZ();
+        q[15] = (x0 + x1) / 2 + dir.getStepX() * o;
+        q[16] = (y0 + y1) / 2 + dir.getStepY() * o;
+        q[17] = (z0 + z1) / 2 + dir.getStepZ() * o;
+        double fx0 = part(r.minX, surface.minX, surface.maxX), fx1 = part(r.maxX, surface.minX, surface.maxX);
+        double fy0 = part(r.minY, surface.minY, surface.maxY), fy1 = part(r.maxY, surface.minY, surface.maxY);
+        double fz0 = part(r.minZ, surface.minZ, surface.maxZ), fz1 = part(r.maxZ, surface.minZ, surface.maxZ);
+        switch (dir) {
+            case UP, EAST -> {
+                q[18] = 1 - fz1;
+                q[19] = 1 - fz0;
+            }
+            case DOWN, WEST -> {
+                q[18] = fz0;
+                q[19] = fz1;
+            }
+            case NORTH -> {
+                q[18] = 1 - fx1;
+                q[19] = 1 - fx0;
+            }
+            case SOUTH -> {
+                q[18] = fx0;
+                q[19] = fx1;
+            }
+        }
+        boolean flat = dir.getAxis() == Direction.Axis.Y;
+        q[20] = flat ? fx0 : 1 - fy1;
+        q[21] = flat ? fx1 : 1 - fy0;
+        return q;
+    }
+
+    private static double part(double value, double min, double max) {
+        return max - min < 1e-9 ? 0 : (value - min) / (max - min);
     }
 
     private int strength(FxContext ctx, double phase, long seed) {
@@ -183,37 +198,67 @@ public final class GlowLayer implements FxLayer {
     }
 
     private final class Faces implements State {
-        private final double[][] quads;
         private final long[] cells;
-        private final Direction[] dirs;
+        private final Direction[] sides;
+        private final Long2IntOpenHashMap indexes = new Long2IntOpenHashMap();
         private final VoxelShape[] shapes;
+        private final List<List<AABB>> boxes = new ArrayList<>();
         private final long seed;
+        private double[][] quads;
         private RenderType type;
 
-        Faces(double[][] quads, long[] cells, Direction[] dirs, long seed) {
-            this.quads = quads;
+        Faces(long[] cells, FxShared shared) {
             this.cells = cells;
-            this.dirs = dirs;
-            this.shapes = new VoxelShape[quads.length];
-            this.seed = seed;
+            this.seed = shared.seed();
+            this.shapes = new VoxelShape[cells.length];
+            this.sides = new Direction[faces.size()];
+            int s = 0;
+            for (Direction listed : faces) {
+                sides[s++] = shared.rotation.rotate(listed);
+            }
+            indexes.defaultReturnValue(-1);
+            for (int i = 0; i < cells.length; i++) {
+                indexes.put(cells[i], i);
+                boxes.add(FULL);
+            }
+            rebuild();
+        }
+
+        private void rebuild() {
+            var list = new ArrayList<double[]>();
+            for (int i = 0; i < cells.length; i++) {
+                int x = BlockPos.getX(cells[i]);
+                int y = BlockPos.getY(cells[i]);
+                int z = BlockPos.getZ(cells[i]);
+                for (Direction dir : sides) {
+                    int next = outerOnly ? indexes.get(BlockPos.offset(cells[i], dir)) : -1;
+                    FxSurface.collect(boxes.get(i), dir, next < 0 ? null : boxes.get(next),
+                            (rect, surface) -> list.add(face(x, y, z, dir, rect, surface)));
+                }
+            }
+            quads = list.toArray(new double[0][]);
         }
 
         @Override
         public void scan(FxContext ctx) {
-            for (int i = 0; i < quads.length; i++) {
+            boolean changed = false;
+            for (int i = 0; i < cells.length; i++) {
                 VoxelShape shape = ctx.shape(cells[i]);
                 if (shape == shapes[i]) {
                     continue;
                 }
                 shapes[i] = shape;
-                long cell = cells[i];
-                if (shape.isEmpty()) {
-                    face(quads[i], BlockPos.getX(cell), BlockPos.getY(cell), BlockPos.getZ(cell), dirs[i], 0, 0, 0, 1, 1, 1);
-                } else {
-                    face(quads[i], BlockPos.getX(cell), BlockPos.getY(cell), BlockPos.getZ(cell), dirs[i],
-                            shape.min(Direction.Axis.X), shape.min(Direction.Axis.Y), shape.min(Direction.Axis.Z),
-                            shape.max(Direction.Axis.X), shape.max(Direction.Axis.Y), shape.max(Direction.Axis.Z));
+                List<AABB> next = shape.isEmpty() ? FULL : shape.toAabbs();
+                if (next.size() > MAX_BOXES) {
+                    next = List.of(shape.bounds());
                 }
+                if (!next.equals(boxes.get(i))) {
+                    boxes.set(i, next);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                rebuild();
             }
         }
 
@@ -234,18 +279,22 @@ public final class GlowLayer implements FxLayer {
             VertexConsumer vc = ctx.buffers.getBuffer(type);
             int col = color(a, ctx);
             float v0 = frameV(ctx, 0);
-            float v1 = v0 + 1f / frames;
+            float height = 1f / frames;
             int light = LightTexture.FULL_BRIGHT;
             for (double[] q : quads) {
                 double toCamera = (ctx.cameraX - q[15]) * q[12] + (ctx.cameraY - q[16]) * q[13] + (ctx.cameraZ - q[17]) * q[14];
                 if (toCamera <= 0) {
                     continue;
                 }
+                float u0 = (float) q[18];
+                float u1 = (float) q[19];
+                float top = v0 + (float) q[20] * height;
+                float bottom = v0 + (float) q[21] * height;
                 FxMesh.quad(vc, ctx.pose,
-                        q[0], q[1], q[2], 0, v0,
-                        q[3], q[4], q[5], 0, v1,
-                        q[6], q[7], q[8], 1, v1,
-                        q[9], q[10], q[11], 1, v0,
+                        q[0], q[1], q[2], u0, top,
+                        q[3], q[4], q[5], u0, bottom,
+                        q[6], q[7], q[8], u1, bottom,
+                        q[9], q[10], q[11], u1, top,
                         col, light, q[12], q[13], q[14]);
             }
         }

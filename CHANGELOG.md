@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Glowing blocks now follow the shape of stairs and other partial blocks.
+
 ## [1.21.1-0.19.1] - 2026-11-26
 
 ### Added
