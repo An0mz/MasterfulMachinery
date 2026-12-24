@@ -29,11 +29,11 @@ public final class FxColor {
         return json.has("port_texture") && json.get("port_texture").getAsBoolean();
     }
 
-    public static int pick(boolean port, int own, FxContext ctx) {
-        return port && ctx.portColor >= 0 ? ctx.portColor : own;
+    public static int pick(boolean port, FxTint own, FxContext ctx) {
+        return port && ctx.portColor >= 0 ? ctx.portColor : own.at(ctx.intensity.now());
     }
 
-    public static int pick(boolean port, int own, FxContext ctx, @Nullable FxFluidSprite sprite) {
+    public static int pick(boolean port, FxTint own, FxContext ctx, @Nullable FxFluidSprite sprite) {
         return sprite != null ? ctx.portTint : pick(port, own, ctx);
     }
 

@@ -10,7 +10,7 @@ public final class RippleLayer implements FxLayer {
     private static final int SIDES = 16;
 
     private final ResourceLocation texture;
-    private final int color;
+    private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
     private final boolean glow;
@@ -22,7 +22,7 @@ public final class RippleLayer implements FxLayer {
 
     private RippleLayer(JsonObject json) {
         texture = FxTexture.required(json, "ripple");
-        color = FxColor.parse(json, "color", 0xFFFFFF);
+        color = FxTint.parse(json, "color", 0xFFFFFF);
         portColor = FxColor.port(json);
         portTexture = FxColor.portTexture(json);
         glow = json.has("glow") && json.get("glow").getAsBoolean();

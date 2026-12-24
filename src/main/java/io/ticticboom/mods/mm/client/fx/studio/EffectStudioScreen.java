@@ -631,7 +631,9 @@ public class EffectStudioScreen extends Screen {
                 String color = COLORS[i];
                 addRenderableWidget(Button.builder(Component.empty(), b -> {
                     remember();
-                    session.colors.put(id, color);
+                    EffectStudio.Colors last = session.colors.get(id);
+                    session.colors.put(id, new EffectStudio.Colors(session.sliderMode != 2 ? color : last == null ? null : last.idle(),
+                            session.sliderMode != 1 ? color : last == null ? null : last.working()));
                     rescale(id);
                 }).bounds(px + (i % 5) * 26, y + (i / 5) * 18, 24, 16).build());
             }
@@ -932,6 +934,34 @@ public class EffectStudioScreen extends Screen {
             layer.addProperty(key, degrees);
         }
         rescale(id);
+    }
+
+    @Nullable
+    private static JsonElement colorState(JsonObject layer, String state) {
+        boolean seep = "seep".equals(layer.has("type") ? layer.get("type").getAsString() : "");
+        JsonElement color = layer.get("color");
+        if (color != null && color.isJsonObject()) {
+            JsonObject o = color.getAsJsonObject();
+            return o.has(state) || seep ? o.get(state) : o.get(state.equals("idle") ? "working" : "idle");
+        }
+        return color != null || seep ? color : new JsonPrimitive("#ffffff");
+    }
+
+    private static void applyColors(JsonObject layer, EffectStudio.Colors colors) {
+        JsonElement idle = colors.idle() == null ? colorState(layer, "idle") : new JsonPrimitive(colors.idle());
+        JsonElement working = colors.working() == null ? colorState(layer, "working") : new JsonPrimitive(colors.working());
+        if (idle != null && idle.equals(working)) {
+            layer.add("color", idle);
+            return;
+        }
+        var split = new JsonObject();
+        if (idle != null) {
+            split.add("idle", idle);
+        }
+        if (working != null) {
+            split.add("working", working);
+        }
+        layer.add("color", split);
     }
 
     @Nullable
@@ -3499,7 +3529,7 @@ public class EffectStudioScreen extends Screen {
         }
         double[] values = sliderValues(id);
         JsonObject json = base.deepCopy();
-        String color = session.colors.get(id);
+        EffectStudio.Colors colors = session.colors.get(id);
         if (json.has("layers")) {
             for (JsonElement element : json.getAsJsonArray("layers")) {
                 JsonObject layer = element.getAsJsonObject();
@@ -3538,8 +3568,8 @@ public class EffectStudioScreen extends Screen {
                     }
                     layer.add(key, scaled);
                 }
-                if (color != null) {
-                    layer.addProperty("color", color);
+                if (colors != null) {
+                    applyColors(layer, colors);
                 }
             }
         }

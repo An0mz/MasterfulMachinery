@@ -26,7 +26,7 @@ public final class SeepLayer implements FxLayer {
 
     private final String at;
     private final String top;
-    private final int fixedColor;
+    private final FxTint fixedColor;
     @Nullable
     private final ResourceLocation tintTexture;
     private final int[] palette;
@@ -50,7 +50,12 @@ public final class SeepLayer implements FxLayer {
         skip = FxSkip.parse(json);
         at = json.has("at") ? json.get("at").getAsString() : "drips";
         top = json.has("top") ? json.get("top").getAsString() : "seep_top";
-        fixedColor = FxColor.parse(json, "color", -1);
+        FxTint tint = FxTint.parse(json, "color", -1);
+        if (json.has("color") && json.get("color").isJsonObject()) {
+            JsonObject states = json.getAsJsonObject("color");
+            tint = new FxTint(states.has("idle") ? tint.idle() : -1, states.has("working") ? tint.working() : -1);
+        }
+        fixedColor = tint;
         ResourceLocation picked = null;
         if (json.has("texture")) {
             picked = ResourceLocation.tryParse(json.get("texture").getAsString());
@@ -284,7 +289,8 @@ public final class SeepLayer implements FxLayer {
             int own = columns[i].index < pointMasks.length ? pointMasks[columns[i].index] : -1;
             chosen[i] = rotatedMask(own >= 0 ? own : faceMask, shared.rotation);
         }
-        int baseTint = fixedColor >= 0 ? fixedColor : tintTexture == null ? -1 : FxPortColor.texture(tintTexture);
+        int plain = tintTexture == null ? -1 : FxPortColor.texture(tintTexture);
+        FxTint baseTint = new FxTint(fixedColor.idle() >= 0 ? fixedColor.idle() : plain, fixedColor.working() >= 0 ? fixedColor.working() : plain);
         return new Seeps(columns, faces, chosen, toWorld, baseTint);
     }
 
@@ -329,10 +335,8 @@ public final class SeepLayer implements FxLayer {
         return in >= 0 && insetAt(shape, f, y, u - 1) == in && insetAt(shape, f, y, u + 1) == in;
     }
 
-    private int color(int tint, int index, double a) {
-        int al = (int) Math.max(0, Math.min(255, a));
-        int i = Math.max(0, Math.min(6, index));
-        return tint >= 0 ? FxColor.argb(al, tint, shades[i]) : al << 24 | palette[i];
+    private int shade(int tint, int i) {
+        return (tint >= 0 ? FxColor.argb(0, tint, shades[i]) : palette[i]) & 0xFFFFFF;
     }
 
     private static final class Face {
@@ -436,11 +440,11 @@ public final class SeepLayer implements FxLayer {
         private final int[] lastMask;
         private final int[] chosen;
         private final int[] toWorld;
-        private final int baseTint;
-        private int tint = -1;
+        private final FxTint baseTint;
+        private final int[] colors = new int[7];
         private RenderType renderType;
 
-        Seeps(FxColumn[] columns, Face[][] faces, int[] chosen, int[] toWorld, int baseTint) {
+        Seeps(FxColumn[] columns, Face[][] faces, int[] chosen, int[] toWorld, FxTint baseTint) {
             this.baseTint = baseTint;
             this.columns = columns;
             this.faces = faces;
@@ -660,12 +664,18 @@ public final class SeepLayer implements FxLayer {
         }
 
         private int color(int index, double a) {
-            return SeepLayer.this.color(tint, index, a);
+            return (int) Math.max(0, Math.min(255, a)) << 24 | colors[Math.max(0, Math.min(6, index))];
         }
 
         @Override
         public void render(FxContext ctx) {
-            tint = FxColor.pick(portColor, baseTint, ctx);
+            boolean port = portColor && ctx.portColor >= 0;
+            int idle = port ? ctx.portColor : baseTint.idle();
+            int working = port ? ctx.portColor : baseTint.working();
+            double blend = FxNoise.clamp(ctx.intensity.now());
+            for (int i = 0; i < colors.length; i++) {
+                colors[i] = FxTint.mix(shade(idle, i), shade(working, i), blend);
+            }
             VertexConsumer vc = null;
             double ws = ctx.intensity.now();
             for (int i = 0; i < columns.length; i++) {

@@ -24,10 +24,9 @@ public final class EmitterLayer implements FxLayer {
     private final double drag;
     private final double sizeStart;
     private final double sizeEnd;
-    private final int colorStart;
-    private final int colorEnd;
+    private final FxTint colorStart;
+    private final FxTint colorEnd;
     private final boolean portColor;
-    private final double endShade;
     private final double alphaStart;
     private final double alphaEnd;
     private final int frames;
@@ -64,12 +63,13 @@ public final class EmitterLayer implements FxLayer {
         double[] size = pair(json, "size", 0.2, 0.2);
         sizeStart = size[0];
         sizeEnd = size[1];
-        int[] colors = colors(json);
-        colorStart = colors[0];
-        colorEnd = colors[1];
+        JsonElement color = json.get("color");
+        boolean split = color != null && color.isJsonObject();
+        int[] idle = colors(split ? state(color.getAsJsonObject(), "idle", "working") : color);
+        int[] working = colors(split ? state(color.getAsJsonObject(), "working", "idle") : color);
+        colorStart = new FxTint(idle[0], working[0]);
+        colorEnd = new FxTint(idle[1], working[1]);
         portColor = FxColor.port(json);
-        double startLuma = FxColor.luminance(colorStart);
-        endShade = startLuma <= 0 ? 1 : Math.min(2, FxColor.luminance(colorEnd) / startLuma);
         double[] alpha = pair(json, "alpha", 1.0, 0.0);
         alphaStart = alpha[0];
         alphaEnd = alpha[1];
@@ -131,11 +131,17 @@ public final class EmitterLayer implements FxLayer {
         return new double[]{a.get(0).getAsDouble(), a.get(1).getAsDouble(), a.get(2).getAsDouble()};
     }
 
-    private static int[] colors(JsonObject json) {
-        if (!json.has("color")) {
+    private static JsonElement state(JsonObject color, String key, String other) {
+        if (!color.has("idle") && !color.has("working")) {
+            throw new IllegalArgumentException("emitter 'color' needs an idle or a working colour");
+        }
+        return color.get(color.has(key) ? key : other);
+    }
+
+    private static int[] colors(@Nullable JsonElement el) {
+        if (el == null) {
             return new int[]{0xFFFFFF, 0xFFFFFF};
         }
-        JsonElement el = json.get("color");
         var holder = new JsonObject();
         if (el.isJsonArray()) {
             JsonArray a = el.getAsJsonArray();
@@ -384,9 +390,12 @@ public final class EmitterLayer implements FxLayer {
             }
             VertexConsumer vc = ctx.buffers.getBuffer(renderType);
             float frameHeight = 1f / frames;
-            int start = colorStart;
-            int end = colorEnd;
+            double ws = ctx.intensity.now();
+            int start = colorStart.at(ws);
+            int end = colorEnd.at(ws);
             if (portColor && ctx.portColor >= 0) {
+                double startLuma = FxColor.luminance(start);
+                double endShade = startLuma <= 0 ? 1 : Math.min(2, FxColor.luminance(end) / startLuma);
                 start = ctx.portColor;
                 end = FxColor.argb(0, ctx.portColor, endShade);
             }

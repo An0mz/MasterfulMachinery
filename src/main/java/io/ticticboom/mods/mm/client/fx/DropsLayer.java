@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 
 public final class DropsLayer implements FxLayer {
     private final ResourceLocation texture;
-    private final int color;
+    private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
     private final boolean glow;
@@ -20,7 +20,7 @@ public final class DropsLayer implements FxLayer {
 
     private DropsLayer(JsonObject json) {
         texture = FxTexture.required(json, "drops");
-        color = FxColor.parse(json, "color", 0xFFFFFF);
+        color = FxTint.parse(json, "color", 0xFFFFFF);
         portColor = FxColor.port(json);
         portTexture = FxColor.portTexture(json);
         glow = json.has("glow") && json.get("glow").getAsBoolean();

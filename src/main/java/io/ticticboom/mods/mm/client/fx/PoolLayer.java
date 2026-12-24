@@ -18,7 +18,7 @@ public final class PoolLayer implements FxLayer {
     @Nullable
     private final String to;
     private final ResourceLocation texture;
-    private final int color;
+    private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
     private final boolean glow;
@@ -37,7 +37,7 @@ public final class PoolLayer implements FxLayer {
         at = json.has("at") ? json.get("at").getAsString() : "drips";
         to = json.has("to") ? json.get("to").getAsString() : "floor";
         texture = FxTexture.required(json, "pool");
-        color = FxColor.parse(json, "color", 0xFFFFFF);
+        color = FxTint.parse(json, "color", 0xFFFFFF);
         portColor = FxColor.port(json);
         portTexture = FxColor.portTexture(json);
         glow = json.has("glow") && json.get("glow").getAsBoolean();

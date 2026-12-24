@@ -84,6 +84,7 @@ public class EffectLayersScreen extends Screen {
     };
     private int chooserScroll;
     private int panelX;
+    private int colorState;
     private int ctrlX;
     private int ctrlW;
     private int rowsTop;
@@ -456,12 +457,13 @@ public class EffectLayersScreen extends Screen {
             case NUMBER -> addNumber(f, y);
             case PAIR -> addPair(f, y);
             case COLOR -> addColor(f, y);
+            case COLOR_STATE -> addColorState(y);
             case TEXTURE -> addTexture(f, y);
             case CHOICE -> addChoice(f, y, f.options());
             case ANCHOR -> addAnchor(f, y);
             case TEXT -> addText(f, y);
         }
-        if (f.kind() != FxSchema.Kind.TEXTURE) {
+        if (f.kind() != FxSchema.Kind.TEXTURE && f.kind() != FxSchema.Kind.COLOR_STATE) {
             var reset = Button.builder(Component.literal("↺"), b -> {
                 target().remove(f.key());
                 apply();
@@ -614,6 +616,19 @@ public class EffectLayersScreen extends Screen {
         return new JsonPrimitive(rounded);
     }
 
+    private void addColorState(int y) {
+        String[] states = {"both", "idle", "working"};
+        int w = (Math.min(ctrlW, 168) - 4) / 3;
+        for (int i = 0; i < states.length; i++) {
+            int state = i;
+            Button button = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.mode." + states[i]), b -> {
+                colorState = state;
+                rebuildWidgets();
+            }).bounds(ctrlX + i * (w + 2), y, w, 18).build());
+            button.active = colorState != i;
+        }
+    }
+
     private void addColor(FxSchema.Field f, int y) {
         int swatches = Math.max(0, Math.min(SWATCHES.length, (ctrlW - 22 - 58) / 13));
         int x = ctrlX + 20;
@@ -630,7 +645,7 @@ public class EffectLayersScreen extends Screen {
         var box = new EditBox(font, ctrlX + 20 + swatches * 13 + 2, y, 56, 18, Component.literal(f.key()));
         box.setMaxLength(7);
         box.setFilter(text -> text.matches("#?[0-9a-fA-F]{0,6}"));
-        box.setValue(String.format(Locale.ROOT, "#%06x", colorValue(f)));
+        box.setValue(String.format(Locale.ROOT, "#%06x", colorValue(f, colorState == 2)));
         box.setResponder(text -> {
             int rgb = hex(text);
             if (rgb >= 0 && (text.length() == 6 || text.length() == 7)) {
@@ -654,11 +669,16 @@ public class EffectLayersScreen extends Screen {
         }
     }
 
-    private String[] colorParts(FxSchema.Field f) {
+    private String[] colorParts(FxSchema.Field f, boolean working) {
         int n = Math.max(1, f.count());
         String[] defs = f.def().split(",");
         String[] result = new String[n];
         JsonElement e = target().get(f.key());
+        if (e != null && e.isJsonObject()) {
+            JsonObject o = e.getAsJsonObject();
+            String state = working ? "working" : "idle";
+            e = o.get(o.has(state) ? state : working ? "idle" : "working");
+        }
         for (int i = 0; i < n; i++) {
             result[i] = defs[Math.min(i, defs.length - 1)].trim();
             try {
@@ -673,24 +693,48 @@ public class EffectLayersScreen extends Screen {
         return result;
     }
 
-    private int colorValue(FxSchema.Field f) {
-        String[] parts = colorParts(f);
+    private int colorValue(FxSchema.Field f, boolean working) {
+        String[] parts = colorParts(f, working);
         int rgb = hex(parts[Math.min(f.part() < 0 ? 0 : f.part(), parts.length - 1)]);
         return rgb >= 0 ? rgb : 0xFFFFFF;
     }
 
     private void writeColor(FxSchema.Field f, int rgb) {
-        String[] parts = colorParts(f);
-        parts[f.part() < 0 ? 0 : f.part()] = String.format(Locale.ROOT, "#%06x", rgb);
-        if (parts.length == 1 || parts[0].equalsIgnoreCase(parts[1])) {
-            target().addProperty(f.key(), parts[0]);
+        JsonElement idle = colorJson(f, false, colorState != 2, rgb);
+        JsonElement working = colorJson(f, true, colorState != 1, rgb);
+        if (idle.equals(working)) {
+            target().add(f.key(), idle);
             return;
+        }
+        var split = new JsonObject();
+        boolean seep = "seep".equals(type(target()));
+        if (!seep || colorState != 2 || hasColor(f, "idle")) {
+            split.add("idle", idle);
+        }
+        if (!seep || colorState != 1 || hasColor(f, "working")) {
+            split.add("working", working);
+        }
+        target().add(f.key(), split);
+    }
+
+    private boolean hasColor(FxSchema.Field f, String state) {
+        JsonElement e = target().get(f.key());
+        return e != null && (!e.isJsonObject() || e.getAsJsonObject().has(state));
+    }
+
+    private JsonElement colorJson(FxSchema.Field f, boolean working, boolean change, int rgb) {
+        String[] parts = colorParts(f, working);
+        if (change) {
+            parts[f.part() < 0 ? 0 : f.part()] = String.format(Locale.ROOT, "#%06x", rgb);
+        }
+        if (parts.length == 1 || parts[0].equalsIgnoreCase(parts[1])) {
+            return new JsonPrimitive(parts[0]);
         }
         var array = new JsonArray();
         for (String part : parts) {
             array.add(part);
         }
-        target().add(f.key(), array);
+        return array;
     }
 
     private void addTexture(FxSchema.Field f, int y) {
@@ -1317,7 +1361,8 @@ public class EffectLayersScreen extends Screen {
             gfx.drawString(font, font.plainSubstrByWidth(fieldName(f), ctrlX - panelX - 6), panelX, y + 5, f.more() ? 0xB0B0B0 : 0xE0E0E0);
             if (f.kind() == FxSchema.Kind.COLOR) {
                 gfx.fill(ctrlX, y + 1, ctrlX + 16, y + 17, 0xFFFFFFFF);
-                gfx.fill(ctrlX + 1, y + 2, ctrlX + 15, y + 16, 0xFF000000 | colorValue(f));
+                gfx.fill(ctrlX + 1, y + 2, ctrlX + 8, y + 16, 0xFF000000 | colorValue(f, false));
+                gfx.fill(ctrlX + 8, y + 2, ctrlX + 15, y + 16, 0xFF000000 | colorValue(f, true));
             } else if (f.kind() == FxSchema.Kind.TEXTURE) {
                 String current = target().has("texture") && target().get("texture").isJsonPrimitive() ? target().get("texture").getAsString() : "";
                 thumb(gfx, current.isEmpty() ? null : ResourceLocation.tryParse(current), ctrlX, y, 18);

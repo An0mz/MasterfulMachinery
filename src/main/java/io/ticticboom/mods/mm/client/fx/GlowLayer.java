@@ -32,7 +32,7 @@ public final class GlowLayer implements FxLayer {
     private final double offset;
     private final FxValue size;
     private final FxValue alpha;
-    private final int color;
+    private final FxTint color;
     private final boolean portColor;
     private final boolean additive;
     private final double pulse;
@@ -77,7 +77,7 @@ public final class GlowLayer implements FxLayer {
         offset = json.has("offset") ? json.get("offset").getAsDouble() : 0.01;
         size = FxValue.parse(json, "size", 1.0);
         alpha = FxValue.parse(json, "alpha", 1.0);
-        color = FxColor.parse(json, "color", 0xFFFFFF);
+        color = FxTint.parse(json, "color", 0xFFFFFF);
         portColor = FxColor.port(json);
         String blend = json.has("blend") ? json.get("blend").getAsString() : "additive";
         if (!blend.equals("translucent") && !blend.equals("additive")) {

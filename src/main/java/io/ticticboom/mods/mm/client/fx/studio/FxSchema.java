@@ -7,7 +7,7 @@ import java.util.Map;
 
 final class FxSchema {
     enum Kind {
-        TOGGLE, NUMBER, PAIR, COLOR, TEXTURE, CHOICE, TEXT, ANCHOR
+        TOGGLE, NUMBER, PAIR, COLOR, COLOR_STATE, TEXTURE, CHOICE, TEXT, ANCHOR
     }
 
     record Field(String key, Kind kind, int part, int count, String def, double min, double max, double step, List<String> options,
@@ -28,7 +28,7 @@ final class FxSchema {
 
     static {
         LAYERS.put("stream", build(
-                new Field[]{tex(), color("#ffffff"), pair("alpha", "0.925", 0, 1, 0.01), num("radius", "0.085", 0.01, 0.4, 0.005),
+                new Field[]{tex(), colorState(), color("#ffffff"), pair("alpha", "0.925", 0, 1, 0.01), num("radius", "0.085", 0.01, 0.4, 0.005),
                         toggle("glow", false), toggle("port_color", false), toggle("port_texture", false)},
                 new Field[]{anchor("from", "drips"), anchor("to", "floor"), num("gravity", "9.81", 1, 30, 0.1),
                         num("start_speed", "0.55", 0.05, 5, 0.05), num("sway", "0.02", 0, 0.2, 0.005), num("bulge", "0.22", 0, 1, 0.01),
@@ -38,33 +38,33 @@ final class FxSchema {
                         num("texture_width", "0.25", 0.05, 1, 0.01), toggle("droplets", true), toggle("hide_when_blocked", true),
                         toggle("needs_block_above", true)}));
         LAYERS.put("drip", build(
-                new Field[]{tex(), color("#ffffff"), num("alpha", "0.96", 0, 1, 0.01), pair("rate", "1", 0, 4, 0.05),
+                new Field[]{tex(), colorState(), color("#ffffff"), num("alpha", "0.96", 0, 1, 0.01), pair("rate", "1", 0, 4, 0.05),
                         num("size", "0.03", 0.005, 0.1, 0.005), toggle("glow", false), toggle("port_color", false),
                         toggle("port_texture", false)},
                 new Field[]{anchor("at", "drips"), anchor("to", "floor"), num("drop_size", "0.036", 0.01, 0.1, 0.002),
                         toggle("hide_when_blocked", true)}));
         LAYERS.put("drops", build(
-                new Field[]{tex(), color("#ffffff"), num("alpha", "0.96", 0, 1, 0.01), toggle("glow", false), toggle("port_color", false),
+                new Field[]{tex(), colorState(), color("#ffffff"), num("alpha", "0.96", 0, 1, 0.01), toggle("glow", false), toggle("port_color", false),
                         toggle("port_texture", false)},
                 new Field[]{num("gravity", "9.81", 1, 30, 0.1), num("max", "48", 1, 256, 1), num("stretch", "0.06", 0, 0.3, 0.01),
                         num("splash", "0.12", 0, 0.5, 0.01)}));
         LAYERS.put("pool", build(
-                new Field[]{tex(), color("#ffffff"), num("alpha", "1", 0, 1, 0.01), num("size", "0.21", 0.05, 1, 0.01),
+                new Field[]{tex(), colorState(), color("#ffffff"), num("alpha", "1", 0, 1, 0.01), num("size", "0.21", 0.05, 1, 0.01),
                         pair("swirl", "0", 0, 2, 0.01), toggle("glow", false), toggle("port_color", false), toggle("port_texture", false)},
                 new Field[]{anchor("at", "drips"), anchor("to", "floor"), num("base", "0.05", 0, 0.3, 0.01), num("fill", "0.55", 0, 2, 0.01),
                         num("drain", "0.16", 0, 1, 0.01), toggle("hide_when_blocked", true)}));
         LAYERS.put("ripple", build(
-                new Field[]{tex(), color("#ffffff"), num("alpha", "1", 0, 1, 0.01), toggle("glow", false), toggle("port_color", false),
+                new Field[]{tex(), colorState(), color("#ffffff"), num("alpha", "1", 0, 1, 0.01), toggle("glow", false), toggle("port_color", false),
                         toggle("port_texture", false)},
                 new Field[]{num("life", "0.55", 0.1, 3, 0.05), num("width", "0.014", 0.002, 0.1, 0.002), num("speed", "0.42", 0, 2, 0.01),
                         num("max", "32", 1, 256, 1)}));
         LAYERS.put("seep", build(
-                new Field[]{tex(), color("#7a0a0a"), num("alpha", "1", 0, 1, 0.01), num("chance", "0.6", 0, 1, 0.05), num("speed", "1", 0, 4, 0.05),
+                new Field[]{tex(), colorState(), color("#7a0a0a"), num("alpha", "1", 0, 1, 0.01), num("chance", "0.6", 0, 1, 0.05), num("speed", "1", 0, 4, 0.05),
                         num("streams", "1", 1, 4, 1), toggle("glow", false), toggle("port_color", false), toggle("port_texture", false)},
                 new Field[]{anchor("at", "drips"), anchor("top", "seep_top"), toggle("stains", true), toggle("drip_patch", true),
                         text("faces", ""), text("palette", "")}));
         LAYERS.put("emitter", build(
-                new Field[]{tex(), colorPart("color", 0, 2, "#ffffff, #ffffff"), colorPart("color", 1, 2, "#ffffff, #ffffff"),
+                new Field[]{tex(), colorState(), colorPart("color", 0, 2, "#ffffff, #ffffff"), colorPart("color", 1, 2, "#ffffff, #ffffff"),
                         pair("rate", "10", 0, 100, 0.5), part("size", 0, 2, "0.2, 0.2", 0, 1.5, 0.01), part("size", 1, 2, "0.2, 0.2", 0, 1.5, 0.01),
                         part("life", 0, 2, "1, 1.5", 0.05, 10, 0.05), part("life", 1, 2, "1, 1.5", 0.05, 10, 0.05),
                         part("alpha", 0, 2, "1, 0", 0, 1, 0.01), part("alpha", 1, 2, "1, 0", 0, 1, 0.01),
@@ -81,7 +81,7 @@ final class FxSchema {
                         num("turbulence", "0", 0, 2, 0.01), num("size_spread", "0", 0, 1, 0.01),
                         choice("size_curve", "linear", "linear", "ease_out")}));
         LAYERS.put("beam", build(
-                new Field[]{tex(), color("#ffffff"), pair("width", "0.15", 0, 1, 0.005), pair("alpha", "1", 0, 1, 0.01),
+                new Field[]{tex(), colorState(), color("#ffffff"), pair("width", "0.15", 0, 1, 0.005), pair("alpha", "1", 0, 1, 0.01),
                         choice("blend", "additive", "additive", "translucent"), toggle("glow", true), toggle("port_color", false),
                         num("pulse", "0", 0, 1, 0.01)},
                 new Field[]{anchor("from", "from"), anchor("to", "to"), num("tilt", "0", 0, 180, 5), num("turn", "0", 0, 360, 5), text("links", ""), num("segments", "16", 1, 64, 1),
@@ -89,7 +89,7 @@ final class FxSchema {
                         num("scroll", "1", -10, 10, 0.1), num("texture_length", "1", 0.1, 8, 0.1), num("pulse_speed", "2", 0, 10, 0.1),
                         num("flicker", "0", 0, 1, 0.01), num("taper", "0", 0, 1, 0.01)}));
         LAYERS.put("glow", build(
-                new Field[]{tex(), color("#ffffff"), choice("mode", "faces", "faces", "halo"), pair("size", "1", 0, 4, 0.05),
+                new Field[]{tex(), colorState(), color("#ffffff"), choice("mode", "faces", "faces", "halo"), pair("size", "1", 0, 4, 0.05),
                         pair("alpha", "1", 0, 1, 0.01), choice("blend", "additive", "additive", "translucent"), toggle("port_color", false),
                         num("pulse", "0", 0, 1, 0.01)},
                 new Field[]{anchor("at", "glow"), choice("faces", "outer", "outer", "all"), num("offset", "0.01", 0, 0.2, 0.005),
@@ -104,7 +104,7 @@ final class FxSchema {
         var result = new ArrayList<String>();
         var seen = new ArrayList<String>();
         for (Field f : fields) {
-            if (seen.contains(f.key())) {
+            if (f.kind() == Kind.COLOR_STATE || seen.contains(f.key())) {
                 continue;
             }
             seen.add(f.key());
@@ -134,6 +134,10 @@ final class FxSchema {
 
     private static Field color(String def) {
         return new Field("color", Kind.COLOR, -1, 1, def, 0, 0, 0, List.of(), false, false);
+    }
+
+    private static Field colorState() {
+        return new Field("color_state", Kind.COLOR_STATE, -1, 1, "", 0, 0, 0, List.of(), false, false);
     }
 
     private static Field colorPart(String key, int part, int count, String def) {

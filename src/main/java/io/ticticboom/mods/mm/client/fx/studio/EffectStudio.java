@@ -50,7 +50,10 @@ public final class EffectStudio {
     }
 
     record Snapshot(List<JsonObject> effects, Map<ResourceLocation, JsonObject> edited, Map<ResourceLocation, JsonObject> originals,
-                    Map<ResourceLocation, double[]> sliders, Map<ResourceLocation, String> colors, int selected) {
+                    Map<ResourceLocation, double[]> sliders, Map<ResourceLocation, Colors> colors, int selected) {
+    }
+
+    record Colors(@Nullable String idle, @Nullable String working) {
     }
 
     static final class Session {
@@ -73,7 +76,7 @@ public final class EffectStudio {
         final Map<ResourceLocation, JsonObject> edited = new LinkedHashMap<>();
         final Map<ResourceLocation, JsonObject> originals = new HashMap<>();
         final Map<ResourceLocation, double[]> sliders = new HashMap<>();
-        final Map<ResourceLocation, String> colors = new HashMap<>();
+        final Map<ResourceLocation, Colors> colors = new HashMap<>();
         final List<Snapshot> undo = new ArrayList<>();
         final List<Snapshot> redo = new ArrayList<>();
 
