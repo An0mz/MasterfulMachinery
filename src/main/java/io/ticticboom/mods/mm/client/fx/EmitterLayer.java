@@ -43,9 +43,12 @@ public final class EmitterLayer implements FxLayer {
     private final boolean easeOut;
 
     private final int[] skip;
+    @Nullable
+    private final FxTurn turn;
 
     private EmitterLayer(JsonObject json) {
         skip = FxSkip.parse(json);
+        turn = FxTurn.parse(json);
         texture = FxTexture.required(json, "emitter");
         at = json.has("at") ? json.get("at").getAsString() : "emit";
         rate = FxValue.parse(json, "rate", 10);
@@ -190,6 +193,8 @@ public final class EmitterLayer implements FxLayer {
         private final double spreadVz;
         private final double boxX;
         private final double boxZ;
+        @Nullable
+        private final double[] axes;
         private int count;
         private double pending;
         private RenderType renderType;
@@ -205,6 +210,14 @@ public final class EmitterLayer implements FxLayer {
             this.spreadVz = Math.abs(shared.rotateZ(velocitySpread[0], velocitySpread[2]));
             this.boxX = Math.abs(shared.rotateX(box[0], box[2]));
             this.boxZ = Math.abs(shared.rotateZ(box[0], box[2]));
+            if (turn == null) {
+                this.axes = null;
+            } else {
+                double[] ax = turn.placed(shared, 1, 0, 0);
+                double[] ay = turn.placed(shared, 0, 1, 0);
+                double[] az = turn.placed(shared, 0, 0, 1);
+                this.axes = new double[]{ax[0], ay[0], az[0], ax[1], ay[1], az[1], ax[2], ay[2], az[2]};
+            }
         }
 
         @Override
@@ -218,7 +231,8 @@ public final class EmitterLayer implements FxLayer {
             double speed = Math.sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2])
                     + Math.sqrt(velocitySpread[0] * velocitySpread[0] + velocitySpread[1] * velocitySpread[1] + velocitySpread[2] * velocitySpread[2]);
             double fallen = 0.5 * Math.abs(gravity) * lifeMax * lifeMax;
-            double boxReach = Math.max(Math.abs(box[0]), Math.max(Math.abs(box[1]), Math.abs(box[2])));
+            double boxReach = turn != null ? Math.sqrt(box[0] * box[0] + box[1] * box[1] + box[2] * box[2])
+                    : Math.max(Math.abs(box[0]), Math.max(Math.abs(box[1]), Math.abs(box[2])));
             double drift = 0.5 * turbulence * lifeMax * lifeMax;
             return Math.min(64, speed * lifeMax + fallen + drift + boxReach + Math.max(sizeStart, sizeEnd) * (1 + sizeSpread));
         }
@@ -231,18 +245,36 @@ public final class EmitterLayer implements FxLayer {
             int i = count++;
             if (points != null) {
                 int p = shared.random.nextInt(points.length / 3) * 3;
-                x[i] = points[p] + signed(boxX);
-                y[i] = points[p + 1] + signed(box[1]);
-                z[i] = points[p + 2] + signed(boxZ);
+                if (axes == null) {
+                    x[i] = points[p] + signed(boxX);
+                    y[i] = points[p + 1] + signed(box[1]);
+                    z[i] = points[p + 2] + signed(boxZ);
+                } else {
+                    double bx = signed(box[0]);
+                    double by = signed(box[1]);
+                    double bz = signed(box[2]);
+                    x[i] = points[p] + turned(0, bx, by, bz);
+                    y[i] = points[p + 1] + turned(3, bx, by, bz);
+                    z[i] = points[p + 2] + turned(6, bx, by, bz);
+                }
             } else {
                 long cell = cells[shared.random.nextInt(cells.length)];
                 x[i] = BlockPos.getX(cell) + shared.random.nextDouble();
                 y[i] = BlockPos.getY(cell) + shared.random.nextDouble();
                 z[i] = BlockPos.getZ(cell) + shared.random.nextDouble();
             }
-            vx[i] = baseVx + signed(spreadVx);
-            vy[i] = velocity[1] + signed(velocitySpread[1]);
-            vz[i] = baseVz + signed(spreadVz);
+            if (axes == null) {
+                vx[i] = baseVx + signed(spreadVx);
+                vy[i] = velocity[1] + signed(velocitySpread[1]);
+                vz[i] = baseVz + signed(spreadVz);
+            } else {
+                double sx = velocity[0] + signed(velocitySpread[0]);
+                double sy = velocity[1] + signed(velocitySpread[1]);
+                double sz = velocity[2] + signed(velocitySpread[2]);
+                vx[i] = turned(0, sx, sy, sz);
+                vy[i] = turned(3, sx, sy, sz);
+                vz[i] = turned(6, sx, sy, sz);
+            }
             age[i] = 0;
             life[i] = lifeMin + (lifeMax - lifeMin) * shared.random.nextDouble();
             roll[i] = shared.random.nextDouble() * Math.PI * 2;
@@ -253,6 +285,10 @@ public final class EmitterLayer implements FxLayer {
             boolean inside = blocked(ctx, x[i], y[i], z[i]);
             free[i] = collide && inside;
             lights[i] = glow || additive ? LightTexture.FULL_BRIGHT : ctx.light(x[i], y[i] + (inside ? 1 : 0), z[i]);
+        }
+
+        private double turned(int row, double px, double py, double pz) {
+            return axes[row] * px + axes[row + 1] * py + axes[row + 2] * pz;
         }
 
         private void remove(int i) {

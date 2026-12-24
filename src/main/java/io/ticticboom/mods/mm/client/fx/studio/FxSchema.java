@@ -69,7 +69,7 @@ final class FxSchema {
                         part("life", 0, 2, "1, 1.5", 0.05, 10, 0.05), part("life", 1, 2, "1, 1.5", 0.05, 10, 0.05),
                         part("alpha", 0, 2, "1, 0", 0, 1, 0.01), part("alpha", 1, 2, "1, 0", 0, 1, 0.01),
                         choice("blend", "translucent", "translucent", "additive"), toggle("glow", false), toggle("port_color", false)},
-                new Field[]{anchor("at", "emit"), num("max", "128", 1, 1024, 1),
+                new Field[]{anchor("at", "emit"), num("tilt", "0", 0, 180, 5), num("turn", "0", 0, 360, 5), num("max", "128", 1, 1024, 1),
                         part("velocity", 0, 3, "0, 0, 0", -3, 3, 0.05), part("velocity", 1, 3, "0, 0, 0", -3, 3, 0.05),
                         part("velocity", 2, 3, "0, 0, 0", -3, 3, 0.05),
                         part("velocity_spread", 0, 3, "0, 0, 0", 0, 2, 0.05), part("velocity_spread", 1, 3, "0, 0, 0", 0, 2, 0.05),
@@ -84,7 +84,7 @@ final class FxSchema {
                 new Field[]{tex(), color("#ffffff"), pair("width", "0.15", 0, 1, 0.005), pair("alpha", "1", 0, 1, 0.01),
                         choice("blend", "additive", "additive", "translucent"), toggle("glow", true), toggle("port_color", false),
                         num("pulse", "0", 0, 1, 0.01)},
-                new Field[]{anchor("from", "from"), anchor("to", "to"), text("links", ""), num("segments", "16", 1, 64, 1),
+                new Field[]{anchor("from", "from"), anchor("to", "to"), num("tilt", "0", 0, 180, 5), num("turn", "0", 0, 360, 5), text("links", ""), num("segments", "16", 1, 64, 1),
                         num("arc", "0", 0, 2, 0.05), num("arc_angle", "0", 0, 360, 15), num("jitter", "0", 0, 1, 0.01), num("jitter_rate", "12", 0, 60, 1),
                         num("scroll", "1", -10, 10, 0.1), num("texture_length", "1", 0.1, 8, 0.1), num("pulse_speed", "2", 0, 10, 0.1),
                         num("flicker", "0", 0, 1, 0.01), num("taper", "0", 0, 1, 0.01)}));

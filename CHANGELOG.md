@@ -6,6 +6,11 @@ The format is based on "Keep a Changelog" and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+- **Rotate effects.** Beams and particles can be tilted and turned, for example to lay the Reactor core
+  beam on its side. Use the Tilt and Turn sliders on the Effect Studio's Look tab, or add `"tilt": 90`
+  and `"turn": 90` to a beam or emitter layer.
+
 ### Fixed
 - Glowing blocks now follow the shape of stairs and other partial blocks.
 

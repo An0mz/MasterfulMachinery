@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.ticticboom.mods.mm.client.fx.FxInstance;
 import io.ticticboom.mods.mm.client.fx.FxManager;
 import io.ticticboom.mods.mm.client.fx.FxRenderer;
+import io.ticticboom.mods.mm.client.fx.FxTurn;
 import io.ticticboom.mods.mm.client.gui.util.GuiPos;
 import io.ticticboom.mods.mm.client.structure.GuiStructureRenderer;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
@@ -634,9 +635,14 @@ public class EffectStudioScreen extends Screen {
                     rescale(id);
                 }).bounds(px + (i % 5) * 26, y + (i / 5) * 18, 24, 16).build());
             }
+            JsonObject turned = firstTurnable(base(id));
+            if (turned != null) {
+                addRenderableWidget(new TurnSlider(px, y + 38, (PANEL - 2) / 2, "tilt", 180, id, turned));
+                addRenderableWidget(new TurnSlider(px + PANEL / 2 + 1, y + 38, (PANEL - 2) / 2, "turn", 360, id, turned));
+            }
             JsonObject seep = firstSeep(base(id));
             if (seep != null) {
-                int sy = y + 42;
+                int sy = y + (turned == null ? 42 : 62);
                 rowLabels.add(new Object[]{px, sy, Component.translatable("gui.mm.effect_studio.seep.sides").getString(), 0xFFFFFFFF});
                 sy += 11;
                 Set<String> chosen = seepFaces(seep);
@@ -884,6 +890,48 @@ public class EffectStudioScreen extends Screen {
             LevelRenderer.renderLineBox(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
                     1f, 1f, 0.33f, 1f);
         }
+    }
+
+    private static boolean turnable(JsonObject layer) {
+        String type = layer.has("type") ? layer.get("type").getAsString() : "";
+        return type.equals("emitter") || type.equals("beam") && (layer.has("tilt") || layer.has("turn")
+                || layer.has("to") && DERIVED.contains(layer.get("to").getAsString()));
+    }
+
+    @Nullable
+    private static JsonObject firstTurnable(@Nullable JsonObject fx) {
+        if (fx == null || !fx.has("layers")) {
+            return null;
+        }
+        JsonObject emitter = null;
+        for (JsonElement element : fx.getAsJsonArray("layers")) {
+            JsonObject layer = element.getAsJsonObject();
+            if (!turnable(layer)) {
+                continue;
+            }
+            if ("beam".equals(layer.get("type").getAsString())) {
+                return layer;
+            }
+            if (emitter == null) {
+                emitter = layer;
+            }
+        }
+        return emitter;
+    }
+
+    private void setTurn(ResourceLocation id, String key, int degrees) {
+        JsonObject fx = base(id);
+        if (fx == null || !fx.has("layers")) {
+            return;
+        }
+        for (JsonElement element : fx.getAsJsonArray("layers")) {
+            JsonObject layer = element.getAsJsonObject();
+            if (!turnable(layer)) {
+                continue;
+            }
+            layer.addProperty(key, degrees);
+        }
+        rescale(id);
     }
 
     @Nullable
@@ -1166,6 +1214,11 @@ public class EffectStudioScreen extends Screen {
             double[] p = points.get(0);
             double[] v = velocityOf(layer);
             double len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            FxTurn turn = FxTurn.parse(layer);
+            if (turn != null) {
+                v = len < 1e-4 ? turn.apply(0, 0.3 / ARROW, 0) : turn.apply(v[0], v[1], v[2]);
+                len = Math.max(len, 1e-4);
+            }
             double[] tip = len < 1e-4 ? new double[]{p[0], p[1] + 0.3, p[2]} : new double[]{p[0] + v[0] * ARROW, p[1] + v[1] * ARROW, p[2] + v[2] * ARROW};
             result.add(new double[]{i, p[0], p[1], p[2], tip[0], tip[1], tip[2]});
         }
@@ -1260,6 +1313,13 @@ public class EffectStudioScreen extends Screen {
             dz *= 6 / length;
         }
         JsonObject layer = base(id).getAsJsonArray("layers").get(arrowLayer).getAsJsonObject();
+        FxTurn turn = FxTurn.parse(layer);
+        if (turn != null) {
+            double[] local = turn.undo(dx, dy, dz);
+            dx = local[0];
+            dy = local[1];
+            dz = local[2];
+        }
         var v = new JsonArray();
         v.add(Math.round(dx / ARROW * 100) / 100.0);
         v.add(Math.round(dy / ARROW * 100) / 100.0);
@@ -4530,6 +4590,60 @@ public class EffectStudioScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    private final class TurnSlider extends AbstractSliderButton {
+        private final String key;
+        private final int max;
+        private final ResourceLocation id;
+        private int last;
+
+        TurnSlider(int x, int y, int width, String key, int max, ResourceLocation id, JsonObject layer) {
+            super(x, y, width, 18, Component.empty(), 0);
+            this.key = key;
+            this.max = max;
+            this.id = id;
+            double now = layer.has(key) ? layer.get(key).getAsDouble() : 0;
+            if (now < 0 || now > max) {
+                now = max == 360 ? now - Math.floor(now / 360) * 360 : Math.abs(now - Math.rint(now / 360) * 360);
+            }
+            this.value = now / max;
+            this.last = degrees();
+            setTooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio." + key + "_tip")));
+            updateMessage();
+        }
+
+        private int degrees() {
+            return (int) Math.round(value * max / 5) * 5;
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.translatable("gui.mm.effect_studio." + key, degrees()));
+        }
+
+        @Override
+        public void onClick(double mouseX, double mouseY) {
+            remember();
+            super.onClick(mouseX, mouseY);
+        }
+
+        @Override
+        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+            if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT) {
+                remember();
+            }
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+
+        @Override
+        protected void applyValue() {
+            int now = degrees();
+            if (now != last) {
+                last = now;
+                setTurn(id, key, now);
+            }
+        }
     }
 
     private final class Slider extends AbstractSliderButton {

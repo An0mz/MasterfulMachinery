@@ -34,9 +34,12 @@ public final class BeamLayer implements FxLayer {
     private final int[] links;
 
     private final int[] skip;
+    @Nullable
+    private final FxTurn turn;
 
     private BeamLayer(JsonObject json) {
         skip = FxSkip.parse(json);
+        turn = FxTurn.parse(json);
         texture = FxTexture.required(json, "beam");
         from = json.has("from") ? json.get("from").getAsString() : "from";
         to = json.has("to") ? json.get("to").getAsString() : "to";
@@ -123,7 +126,7 @@ public final class BeamLayer implements FxLayer {
                 }
                 int ia = links[k] * 3;
                 int ib = links[k + 1] * 3;
-                beams[i] = new Beam(a[ia], a[ia + 1], a[ia + 2], b[ib], b[ib + 1], b[ib + 2], shared.seed() + (k / 2) * 977L);
+                beams[i] = beam(shared, a, ia, b, ib, shared.seed() + (k / 2) * 977L);
                 i++;
             }
             return new Beams(shared, beams);
@@ -143,9 +146,22 @@ public final class BeamLayer implements FxLayer {
             }
             int ia = (i % n) * 3;
             int ib = (i % m) * 3;
-            beams[slot++] = new Beam(a[ia], a[ia + 1], a[ia + 2], b[ib], b[ib + 1], b[ib + 2], shared.seed() + i * 977L);
+            beams[slot++] = beam(shared, a, ia, b, ib, shared.seed() + i * 977L);
         }
         return new Beams(shared, beams);
+    }
+
+    private Beam beam(FxShared shared, double[] a, int ia, double[] b, int ib, long seed) {
+        double dx = b[ib] - a[ia];
+        double dy = b[ib + 1] - a[ia + 1];
+        double dz = b[ib + 2] - a[ia + 2];
+        if (turn != null) {
+            double[] v = turn.turnPlaced(shared, dx, dy, dz);
+            dx = v[0];
+            dy = v[1];
+            dz = v[2];
+        }
+        return new Beam(a[ia], a[ia + 1], a[ia + 2], a[ia] + dx, a[ia + 1] + dy, a[ia + 2] + dz, seed);
     }
 
     private final class Beam {
@@ -229,7 +245,13 @@ public final class BeamLayer implements FxLayer {
 
         @Override
         public double reach() {
-            return Math.abs(arc) + jitter * 1.5 + Math.max(width.idle(), width.working()) * (1 + Math.abs(pulse));
+            double turned = 0;
+            if (turn != null) {
+                for (Beam beam : beams) {
+                    turned = Math.max(turned, beam.length);
+                }
+            }
+            return turned + Math.abs(arc) + jitter * 1.5 + Math.max(width.idle(), width.working()) * (1 + Math.abs(pulse));
         }
 
         Beams(FxShared shared, Beam[] beams) {
