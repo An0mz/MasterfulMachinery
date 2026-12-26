@@ -27,7 +27,7 @@ public record StructureLayoutPiece(StructurePiece piece, List<StructurePieceModi
         piece.validateSetup(meta);
         List<Block> blocks = piece.createBlocksSupplier().get();
         if (blocks.isEmpty()) {
-            Ref.LOG.error("MM ERROR: Render setup failed to validate for: {}", this.valueId);
+            Ref.LOG.error("Structure {}: nothing in the game matches layout key '{}': {}", meta.structureId(), valueId, json);
         }
         for (StructurePieceModifier modifier : modifiers) {
             modifier.validateSetup(meta, blocks);
