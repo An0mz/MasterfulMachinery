@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and this project follows [Semantic Versioning](https://semver.org/).
 
+## [1.21.1-0.21.0] - 2026-12-26
+
+### Added
+- **Endless sky beams.** The **Sky beam** part in the Effect Studio now goes up into the sky without
+  stopping, and a new **Beacon beam** part looks like a beacon. Both can be seen from up to 256 blocks away.
+- **Shape and Endless for any beam.** In the Effect Studio, open the Layers tab, click Advanced and pick the
+  beam. In an effect file, add `"shape": "beacon"` or `"endless": true` to a beam layer.
+
+### Changed
+- The Effect Wand has a new animated look.
+
+### Fixed
+- Glowing blocks from the built-in effects go fully dark when the machine is idle. For effects you already
+  saved, open the glow layer in Advanced and set the Idle side of "How solid" to 0.
+
 ## [1.21.1-0.20.0] - 2026-12-24
 
 ### Added
