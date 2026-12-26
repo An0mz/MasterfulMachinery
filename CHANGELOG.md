@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and this project follows [Semantic Versioning](https://semver.org/).
 
+## [26.1.2-0.1.0] - 2026-12-26
+
+First version for Minecraft 26.1.2 on NeoForge.
+
+### Supported mods
+Machines can be made with:
+- **Applied Energistics 2**
+- **Botania Revived** - mana
+- **Nuclear Radiation** - radiation
+- **PneumaticCraft: Repressurized** - compressed air
+- **Replication** - matter
+- **Thaumaturge** - essentia
+- **FramedBlocks** - framed blocks in structures
+
+### Changed
+- The Effect Wand has a new animated look.
+
 ## [1.21.1-0.20.0] - 2026-12-24
 
 ### Added
