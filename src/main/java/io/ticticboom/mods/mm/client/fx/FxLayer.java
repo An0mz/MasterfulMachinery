@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.client.fx;
 
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 public interface FxLayer {
@@ -15,6 +16,15 @@ public interface FxLayer {
 
         default double reach() {
             return 0;
+        }
+
+        @Nullable
+        default AABB extent() {
+            return null;
+        }
+
+        default boolean endless() {
+            return false;
         }
 
         @Nullable

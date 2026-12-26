@@ -9,8 +9,9 @@
       "color": "#ffffff",
       "width": {
         "idle": 0,
-        "working": 0.3
+        "working": 0.5
       },
+      "endless": true,
       "taper": 0.7,
       "scroll": 4,
       "texture_length": 3,

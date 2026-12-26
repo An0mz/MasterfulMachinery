@@ -4,6 +4,7 @@ import io.ticticboom.mods.mm.controller.machine.register.ModelDisplay;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import io.ticticboom.mods.mm.client.fx.FxInstance;
 import io.ticticboom.mods.mm.client.fx.FxRenderer;
 import io.ticticboom.mods.mm.client.fx.studio.EffectStudio;
 import io.ticticboom.mods.mm.client.geo.GeoBridge;
@@ -23,6 +24,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 
 public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineControllerBlockEntity> {
@@ -31,6 +33,10 @@ public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineCon
     @Override
     public void render(MachineControllerBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         if (be.getLevel() == null) {
+            return;
+        }
+        if (!BlockEntityRenderer.super.shouldRender(be, Minecraft.getInstance().gameRenderer.getMainCamera().getPosition())) {
+            FxRenderer.render(be, partialTick, pose, buffers);
             return;
         }
         for (FluidVolumeState volume : be.getFluidVolumes()) {
@@ -170,19 +176,26 @@ public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineCon
     }
 
     @Override
+    public boolean shouldRender(MachineControllerBlockEntity be, Vec3 camera) {
+        return BlockEntityRenderer.super.shouldRender(be, camera)
+                || be.getFxState() instanceof FxInstance instance && instance.endlessNear(be.getBlockPos(), camera);
+    }
+
+    @Override
     public int getViewDistance() {
         return Math.max(96, io.ticticboom.mods.mm.client.fx.FxSettings.viewDistance() + 16);
     }
 
     @Override
     public AABB getRenderBoundingBox(MachineControllerBlockEntity be) {
+        var bounds = be.getVisualBounds();
+        var effects = FxRenderer.enabled() ? EffectStudio.effects(be) : null;
+        var instance = effects == null ? null : FxRenderer.instance(be, effects);
         if (be.geoModel() != null) {
             return AABB.INFINITE;
         }
-        var bounds = be.getVisualBounds();
-        var effects = FxRenderer.enabled() ? EffectStudio.effects(be) : null;
-        if (effects != null) {
-            return FxRenderer.instance(be, effects).renderBounds(be.getBlockPos(), bounds);
+        if (instance != null) {
+            return instance.renderBounds(be.getBlockPos(), bounds);
         }
         return bounds != null ? bounds : BlockEntityRenderer.super.getRenderBoundingBox(be);
     }

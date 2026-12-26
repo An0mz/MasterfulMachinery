@@ -81,7 +81,7 @@ final class FxSchema {
                         num("turbulence", "0", 0, 2, 0.01), num("size_spread", "0", 0, 1, 0.01),
                         choice("size_curve", "linear", "linear", "ease_out")}));
         LAYERS.put("beam", build(
-                new Field[]{tex(), colorState(), color("#ffffff"), pair("width", "0.15", 0, 1, 0.005), pair("alpha", "1", 0, 1, 0.01),
+                new Field[]{tex(), choice("shape", "flat", "flat", "beacon"), toggle("endless", false), colorState(), color("#ffffff"), pair("width", "0.15", 0, 1, 0.005), pair("alpha", "1", 0, 1, 0.01),
                         choice("blend", "additive", "additive", "translucent"), toggle("glow", true), toggle("port_color", false),
                         num("pulse", "0", 0, 1, 0.01)},
                 new Field[]{anchor("from", "from"), anchor("to", "to"), num("tilt", "0", 0, 180, 5), num("turn", "0", 0, 360, 5), text("links", ""), num("segments", "16", 1, 64, 1),

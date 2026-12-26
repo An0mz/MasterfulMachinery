@@ -1,0 +1,20 @@
+{
+  "layers": [
+    {
+      "type": "beam",
+      "from": "spot",
+      "to": "sky",
+      "texture": "minecraft:textures/entity/beacon_beam.png",
+      "shape": "beacon",
+      "endless": true,
+      "color": "#ffffff",
+      "width": {
+        "idle": 0,
+        "working": 0.4
+      },
+      "scroll": 1.6,
+      "texture_length": 0.4,
+      "name": "Beacon beam"
+    }
+  ]
+}
