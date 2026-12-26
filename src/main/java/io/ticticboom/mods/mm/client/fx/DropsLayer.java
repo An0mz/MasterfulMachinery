@@ -170,7 +170,7 @@ public final class DropsLayer implements FxLayer {
                 dy[3] = -h * 0.5;
                 radius[4] = 0;
                 dy[4] = -h * 0.75;
-                FxMesh.lathe(vc, ctx.pose, x, y, z, radius, dy, 5, 5, col, glow ? LightTexture.FULL_BRIGHT : column[i].lightAt(y), size[i] * 37 % 1, t0[i], sprite);
+                FxMesh.lathe(vc, ctx, x, y, z, radius, dy, 5, 5, col, glow ? LightTexture.FULL_BRIGHT : column[i].lightAt(y), size[i] * 37 % 1, t0[i], sprite);
             }
         }
     }

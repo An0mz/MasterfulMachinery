@@ -334,6 +334,15 @@ public final class BeamLayer implements FxLayer {
             return FxNoise.clamp((ENDLESS_VIEW - Math.sqrt(cx * cx + cy * cy + cz * cz)) / (ENDLESS_VIEW * 0.17));
         }
 
+        private int steps(Beam beam) {
+            return arc != 0 || jitter != 0 || taper != 0 ? segments : Math.max(1, (int) Math.min(segments, Math.ceil(beam.length / 4)));
+        }
+
+        private boolean behind(FxContext ctx, Beam beam, double w) {
+            double margin = Math.abs(arc) + jitter * 1.5 + w * (1 + Math.abs(pulse)) * SHELL;
+            return ctx.behind(beam.ax, beam.ay, beam.az, margin) && ctx.behind(beam.ax + beam.dx, beam.ay + beam.dy, beam.az + beam.dz, margin);
+        }
+
         private void path(Beam beam, int steps) {
             for (int k = 0; k <= steps; k++) {
                 double t = (double) k / steps;
@@ -346,7 +355,6 @@ public final class BeamLayer implements FxLayer {
         }
 
         private void renderBeacon(FxContext ctx, double w, double a) {
-            int steps = arc == 0 && jitter == 0 && taper == 0 ? 1 : segments;
             int tint = FxColor.pick(portColor, color, ctx);
             if (renderType == null) {
                 renderType = RenderType.beaconBeam(texture, false);
@@ -356,10 +364,11 @@ public final class BeamLayer implements FxLayer {
             for (int pass = 0; pass < 2; pass++) {
                 boolean shell = pass == 1;
                 for (Beam beam : beams) {
-                    double seen = beam.length < 1e-3 ? 0 : visible(ctx, beam);
+                    double seen = beam.length < 1e-3 || behind(ctx, beam, w) ? 0 : visible(ctx, beam);
                     if (seen <= 0) {
                         continue;
                     }
+                    int steps = arc == 0 && jitter == 0 && taper == 0 ? 1 : segments;
                     if (!shell) {
                         path(beam, steps);
                     }
@@ -410,12 +419,12 @@ public final class BeamLayer implements FxLayer {
                 return;
             }
             if (renderType == null) {
-                renderType = additive ? RenderType.eyes(texture) : RenderType.entityTranslucent(texture);
+                renderType = additive ? FxRenderTypes.additive(texture) : RenderType.entityTranslucent(texture);
             }
             VertexConsumer vc = ctx.buffers.getBuffer(renderType);
             double base = Math.floor(ctx.time * scroll / textureLength);
             for (Beam beam : beams) {
-                if (beam.length < 1e-3) {
+                if (beam.length < 1e-3 || behind(ctx, beam, w)) {
                     continue;
                 }
                 double seen = visible(ctx, beam);
@@ -429,12 +438,13 @@ public final class BeamLayer implements FxLayer {
                 int al = (int) (255 * FxNoise.clamp(a * flick * seen));
                 int tint = FxColor.pick(portColor, color, ctx);
                 int col = additive ? FxColor.additive(al, tint) : FxColor.argb(al, tint, 1.0);
-                path(beam, segments);
+                int steps = steps(beam);
+                path(beam, steps);
                 double lastX = 0, lastY = 0, lastZ = 0;
                 boolean haveSide = false;
-                for (int k = 0; k <= segments; k++) {
+                for (int k = 0; k <= steps; k++) {
                     int prev = Math.max(0, k - 1);
-                    int next = Math.min(segments, k + 1);
+                    int next = Math.min(steps, k + 1);
                     double tx = beam.px[next] - beam.px[prev];
                     double ty = beam.py[next] - beam.py[prev];
                     double tz = beam.pz[next] - beam.pz[prev];
@@ -470,9 +480,9 @@ public final class BeamLayer implements FxLayer {
                 if (!haveSide) {
                     continue;
                 }
-                for (int k = 0; k < segments; k++) {
-                    double t0 = (double) k / segments;
-                    double t1 = (double) (k + 1) / segments;
+                for (int k = 0; k < steps; k++) {
+                    double t0 = (double) k / steps;
+                    double t1 = (double) (k + 1) / steps;
                     double h0 = bw * 0.5 * (1 - taper * Math.abs(t0 * 2 - 1));
                     double h1 = bw * 0.5 * (1 - taper * Math.abs(t1 * 2 - 1));
                     double x0 = beam.px[k], y0 = beam.py[k], z0 = beam.pz[k];

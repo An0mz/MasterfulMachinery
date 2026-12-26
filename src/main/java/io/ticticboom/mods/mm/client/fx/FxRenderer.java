@@ -141,9 +141,12 @@ public final class FxRenderer {
         ctx.cameraZ = camera.z - pos.getZ();
         boolean working = EffectStudio.working(be, be.getBlockState().getValue(ControllerState.PROPERTY) == ControllerState.WORKING);
         instance.colors(EffectStudio.active(be) ? List.of() : be.getEffectFluids());
-        FxStats.machine();
         instance.tick(ctx, working);
-        instance.render(ctx);
+        if (be.geoModel() == null || level != Minecraft.getInstance().level
+                || Minecraft.getInstance().levelRenderer.getFrustum().isVisible(instance.renderBounds(pos, be.getVisualBounds()))) {
+            FxStats.machine();
+            instance.render(ctx);
+        }
         ctx.portColor = -1;
         ctx.portStill = null;
         ctx.portFlowing = null;

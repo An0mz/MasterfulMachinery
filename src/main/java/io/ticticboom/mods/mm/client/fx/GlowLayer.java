@@ -194,7 +194,7 @@ public final class GlowLayer implements FxLayer {
     }
 
     private RenderType renderType() {
-        return additive ? RenderType.eyes(texture) : RenderType.entityTranslucent(texture);
+        return additive ? FxRenderTypes.additive(texture) : RenderType.entityTranslucent(texture);
     }
 
     private final class Faces implements State {
@@ -327,6 +327,9 @@ public final class GlowLayer implements FxLayer {
             VertexConsumer vc = null;
             for (int p = 0; p + 2 < points.length; p += 3) {
                 if (skip.length > 0 && FxSkip.has(skip, p / 3)) {
+                    continue;
+                }
+                if (ctx.behind(points[p], points[p + 1], points[p + 2], s * (1 + Math.abs(pulse)) * 1.5)) {
                     continue;
                 }
                 double phase = FxNoise.hash(p, seed) * Math.PI * 2;

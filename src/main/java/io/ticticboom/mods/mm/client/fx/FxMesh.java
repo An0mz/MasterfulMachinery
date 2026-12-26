@@ -4,9 +4,39 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
 
 public final class FxMesh {
+    private static final Vector3f POINT = new Vector3f();
+    private static final Vector3f NORMAL = new Vector3f();
+
     private FxMesh() {
+    }
+
+    private static boolean behind(FxContext ctx, double x, double y, double z, double crx, double cry, double crz) {
+        return crx * (ctx.cameraX - x) + cry * (ctx.cameraY - y) + crz * (ctx.cameraZ - z) < 0;
+    }
+
+    public static void hull(VertexConsumer vc, FxContext ctx,
+                            double ax, double ay, double az, float au, float av,
+                            double bx, double by, double bz, float bu, float bv,
+                            double cx, double cy, double cz, float cu, float cv,
+                            double dx, double dy, double dz, float du, float dv,
+                            int color, int light, double nx, double ny, double nz) {
+        double gx = cx - ax, gy = cy - ay, gz = cz - az;
+        double hx = dx - bx, hy = dy - by, hz = dz - bz;
+        double crx = gy * hz - gz * hy, cry = gz * hx - gx * hz, crz = gx * hy - gy * hx;
+        double side = crx * nx + cry * ny + crz * nz < 0 ? -1 : 1;
+        crx *= side;
+        cry *= side;
+        crz *= side;
+        if (behind(ctx, ax, ay, az, crx, cry, crz) && behind(ctx, bx, by, bz, crx, cry, crz)
+                && behind(ctx, cx, cy, cz, crx, cry, crz) && behind(ctx, dx, dy, dz, crx, cry, crz)) {
+            return;
+        }
+        quad(vc, ctx.pose, ax, ay, az, au, av, bx, by, bz, bu, bv, cx, cy, cz, cu, cv, dx, dy, dz, du, dv, color, light, nx, ny, nz);
     }
 
     public static void quad(VertexConsumer vc, PoseStack.Pose pose,
@@ -54,15 +84,18 @@ public final class FxMesh {
     public static void vertex(VertexConsumer vc, PoseStack.Pose pose, double x, double y, double z, float u, float v,
                               int color, int light, double nx, double ny, double nz) {
         FxStats.vertices++;
-        vc.addVertex(pose, (float) x, (float) y, (float) z)
-                .setColor(color)
-                .setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(light)
-                .setNormal(pose, (float) nx, (float) ny, (float) nz);
+        Matrix4f matrix = pose.pose();
+        if ((matrix.properties() & Matrix4fc.PROPERTY_TRANSLATION) != 0) {
+            vc.addVertex((float) x + matrix.m30(), (float) y + matrix.m31(), (float) z + matrix.m32(), color, u, v,
+                    OverlayTexture.NO_OVERLAY, light, (float) nx, (float) ny, (float) nz);
+            return;
+        }
+        Vector3f at = matrix.transformPosition((float) x, (float) y, (float) z, POINT);
+        Vector3f normal = pose.transformNormal((float) nx, (float) ny, (float) nz, NORMAL);
+        vc.addVertex(at.x, at.y, at.z, color, u, v, OverlayTexture.NO_OVERLAY, light, normal.x, normal.y, normal.z);
     }
 
-    public static void lathe(VertexConsumer vc, PoseStack.Pose pose, double x, double y, double z, double[] radius, double[] dy, int count,
+    public static void lathe(VertexConsumer vc, FxContext ctx, double x, double y, double z, double[] radius, double[] dy, int count,
                              int sides, int color, int light, double uSeed, double vSeed, @Nullable FxFluidSprite sprite) {
         float u0b = (float) frac(uSeed) * 0.75f;
         float v0b = (float) frac(vSeed * 0.37) * (sprite != null ? 0.85f : 1f);
@@ -90,7 +123,7 @@ public final class FxMesh {
                     v0 = sprite.v(v0);
                     v1 = sprite.v(v1);
                 }
-                quad(vc, pose, x + c0 * r0, y0, z + s0 * r0, u0, v0, x + c0 * r1, y1, z + s0 * r1, u0, v1,
+                hull(vc, ctx, x + c0 * r0, y0, z + s0 * r0, u0, v0, x + c0 * r1, y1, z + s0 * r1, u0, v1,
                         x + c1 * r1, y1, z + s1 * r1, u1, v1, x + c1 * r0, y0, z + s1 * r0, u1, v0,
                         color, light, nx / nl, ny / nl, nz / nl);
             }

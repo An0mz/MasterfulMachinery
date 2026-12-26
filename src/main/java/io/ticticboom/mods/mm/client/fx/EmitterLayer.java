@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
 public final class EmitterLayer implements FxLayer {
@@ -386,7 +387,7 @@ public final class EmitterLayer implements FxLayer {
             }
             FxStats.particles += count;
             if (renderType == null) {
-                renderType = smooth ? FxRenderTypes.soft(texture, additive) : additive ? RenderType.eyes(texture) : RenderType.entityTranslucent(texture);
+                renderType = smooth ? FxRenderTypes.soft(texture, additive) : additive ? FxRenderTypes.additive(texture) : RenderType.entityTranslucent(texture);
             }
             VertexConsumer vc = ctx.buffers.getBuffer(renderType);
             float frameHeight = 1f / frames;
@@ -406,6 +407,9 @@ public final class EmitterLayer implements FxLayer {
                 if (size <= 0) {
                     continue;
                 }
+                if (ctx.behind(x[i], y[i], z[i], size * 1.5)) {
+                    continue;
+                }
                 double ex = x[i] - ctx.cameraX;
                 double ey = y[i] - ctx.cameraY;
                 double ez = z[i] - ctx.cameraZ;
@@ -421,8 +425,8 @@ public final class EmitterLayer implements FxLayer {
                     continue;
                 }
                 int col = mix(start, end, f, alphaByte);
-                double cos = Math.cos(roll[i]);
-                double sin = Math.sin(roll[i]);
+                double cos = Mth.cos((float) roll[i]);
+                double sin = Mth.sin((float) roll[i]);
                 double ax = (ctx.leftX * cos + ctx.upX * sin) * size;
                 double ay = (ctx.leftY * cos + ctx.upY * sin) * size;
                 double az = (ctx.leftZ * cos + ctx.upZ * sin) * size;
