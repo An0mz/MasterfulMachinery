@@ -15,7 +15,7 @@ import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.recipe.IFocusGroup;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -35,12 +35,12 @@ public class TagItemPortIngredient extends BaseItemPortIngredient {
     private final TagKey<Item> tag;
     private final ConditionalLazy<List<ItemStack>> stacks;
 
-    public TagItemPortIngredient(ResourceLocation tagId, AmountRange count, CompoundTag requiredNbt, boolean nbtStrong, DataComponentPatch components) {
+    public TagItemPortIngredient(Identifier tagId, AmountRange count, CompoundTag requiredNbt, boolean nbtStrong, DataComponentPatch components) {
         super(count, createPredicate(tagId), requiredNbt, nbtStrong, components);
         this.tag = ItemTags.create(tagId);
         // Registry.getTag returns an Optional<HolderSet.Named<Item>> of holders rather than
         // Forge's ITag of values, so an absent tag yields an empty list instead of a null.
-        stacks = ConditionalLazy.create(() -> BuiltInRegistries.ITEM.getTag(tag)
+        stacks = ConditionalLazy.create(() -> BuiltInRegistries.ITEM.get(tag)
                 .map(holders -> holders.stream().map(holder -> {
                     // use display stacks with the real required count so external transfer/encode handlers
                     // that read the ItemStack count (rather than the JEI badge) get the correct amount.
@@ -50,7 +50,7 @@ public class TagItemPortIngredient extends BaseItemPortIngredient {
                     return s;
                 }).toList())
                 .orElseGet(List::of),
-                () -> BuiltInRegistries.ITEM.getTag(tag).map(holders -> holders.size() > 0).orElse(false), List.of());
+                () -> BuiltInRegistries.ITEM.get(tag).map(holders -> holders.size() > 0).orElse(false), List.of());
     }
 
     @Override
@@ -59,7 +59,7 @@ public class TagItemPortIngredient extends BaseItemPortIngredient {
         return all.isEmpty() ? null : PortContent.item(all.get(0).copyWithCount(1), all.get(0).getCount());
     }
 
-    private static Predicate<ItemStack> createPredicate(ResourceLocation id) {
+    private static Predicate<ItemStack> createPredicate(Identifier id) {
         var key = ItemTags.create(id);
         return  i -> i.is(key);
     }

@@ -4,14 +4,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public final class EmitterLayer implements FxLayer {
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final String at;
     private final FxValue rate;
     private final int max;
@@ -290,7 +290,7 @@ public final class EmitterLayer implements FxLayer {
             noise[i] = shared.random.nextLong();
             boolean inside = blocked(ctx, x[i], y[i], z[i]);
             free[i] = collide && inside;
-            lights[i] = glow || additive ? LightTexture.FULL_BRIGHT : ctx.light(x[i], y[i] + (inside ? 1 : 0), z[i]);
+            lights[i] = glow || additive ? LightCoordsUtil.FULL_BRIGHT : ctx.light(x[i], y[i] + (inside ? 1 : 0), z[i]);
         }
 
         private double turned(int row, double px, double py, double pz) {
@@ -386,7 +386,7 @@ public final class EmitterLayer implements FxLayer {
             }
             FxStats.particles += count;
             if (renderType == null) {
-                renderType = smooth ? FxRenderTypes.soft(texture, additive) : additive ? RenderType.eyes(texture) : RenderType.entityTranslucent(texture);
+                renderType = smooth ? FxRenderTypes.soft(texture, additive) : additive ? FxRenderTypes.additive(texture) : FxRenderTypes.translucent(texture);
             }
             VertexConsumer vc = ctx.buffers.getBuffer(renderType);
             float frameHeight = 1f / frames;

@@ -1,10 +1,9 @@
 package io.ticticboom.mods.mm.client.compat.botania;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import io.ticticboom.mods.mm.port.MMPortRegistry;
 import io.ticticboom.mods.mm.port.botania.mana.register.BotaniaManaPortBlockEntity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -37,23 +36,19 @@ public class BotaniaManaPortWandHud implements WandHUD {
     }
 
     @Override
-    public void renderHUD(GuiGraphics gui, Minecraft mc) {
+    public void renderHUD(GuiGraphicsExtractor gui, Minecraft mc) {
         ItemStack poolStack = new ItemStack(pool.getBlockState().getBlock());
         String name = poolStack.getHoverName().getString();
         int centerX = mc.getWindow().getGuiScaledWidth() / 2;
         int centerY = mc.getWindow().getGuiScaledHeight() / 2;
         int width = Math.max(102, mc.font.width(name)) + 4;
         RenderHelper.renderHUDBox(gui, centerX - width / 2, centerY + 8, centerX + width / 2, centerY + 48);
-        BotaniaAPIClient.instance().drawSimpleManaHUD(gui, 0x0095FF, pool.getCurrentMana(), pool.getMaxMana(), name);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        BotaniaAPIClient.instance().drawSimpleManaHUD(gui, 0xFF0095FF, pool.getCurrentMana(), pool.getMaxMana(), name);
         int arrowU = pool.isOutputtingPower() ? 22 : 0;
         RenderHelper.drawTexturedModalRect(gui, HUDHandler.manaBar, centerX - 11, centerY + 30, arrowU, 38, 22, 15);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         ItemStack tablet = new ItemStack(BotaniaItems.manaTablet);
         ManaTabletItem.setStackCreative(tablet);
-        gui.renderItem(tablet, centerX - 31, centerY + 30);
-        gui.renderItem(poolStack, centerX + 15, centerY + 30);
-        RenderSystem.disableBlend();
+        gui.item(tablet, centerX - 31, centerY + 30);
+        gui.item(poolStack, centerX + 15, centerY + 30);
     }
 }

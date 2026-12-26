@@ -8,7 +8,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
-@EventBusSubscriber(bus = EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber
 public class StructureProblemNotifier {
 
     @SubscribeEvent
@@ -16,7 +16,7 @@ public class StructureProblemNotifier {
         if (StructureProblems.isEmpty() || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        if (!player.hasPermissions(2)) {
+        if (!player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) {
             return;
         }
         player.sendSystemMessage(Component.translatable("message.mm.structure_problems",

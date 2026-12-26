@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.entity.register;
 
+import net.minecraft.server.level.ServerLevel;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -22,14 +24,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class EntityPortBlock extends Block implements IPortBlock, EntityBlock {
+public class EntityPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public EntityPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -61,12 +63,10 @@ public class EntityPortBlock extends Block implements IPortBlock, EntityBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
-        if (!level.isClientSide() && !state.is(newState.getBlock())
-                && level.getBlockEntity(pos) instanceof EntityPortBlockEntity pbe) {
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof EntityPortBlockEntity pbe) {
             pbe.releaseHeldEntities();
         }
-        super.onRemove(state, level, pos, newState, moving);
     }
 
     @Override

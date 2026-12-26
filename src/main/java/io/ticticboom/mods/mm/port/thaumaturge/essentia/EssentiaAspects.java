@@ -7,7 +7,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -21,7 +21,7 @@ public final class EssentiaAspects {
     private EssentiaAspects() {
     }
 
-    public static ResourceKey<IAspect> key(ResourceLocation id) {
+    public static ResourceKey<IAspect> key(Identifier id) {
         return ResourceKey.create(IAspect.REGISTRY_KEY, id);
     }
 
@@ -60,13 +60,13 @@ public final class EssentiaAspects {
     }
 
     private static Component fallbackName(ResourceKey<IAspect> key) {
-        var id = key.location();
+        var id = key.identifier();
         return Component.translatable("aspect." + id.getNamespace() + "." + id.getPath());
     }
 
     @Nullable
     private static HolderLookup.Provider currentRegistries() {
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
             var client = EssentiaClientRegistries.current();
             if (client != null) {
                 return client;

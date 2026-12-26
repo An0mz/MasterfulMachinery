@@ -1,6 +1,8 @@
 package io.ticticboom.mods.mm.port.item;
 
 
+import io.ticticboom.mods.mm.cap.transfer.TransferJournal;
+import io.ticticboom.mods.mm.cap.transfer.JournaledHandler;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -26,7 +28,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public class ItemPortHandler extends ItemStackHandler {
+public class ItemPortHandler extends ItemStackHandler implements JournaledHandler {
 
     // OPTIONAL_CODEC, not CODEC: 1.20.5 split these, and the strict one rejects empty stacks
     // ("Value must be within range [1;99]", "Item must not be minecraft:air"). Port slots are
@@ -46,6 +48,8 @@ public class ItemPortHandler extends ItemStackHandler {
     private final Item[] indexedItems;
     private final int[] indexedCounts;
     private long contentRevision;
+    private final TransferJournal journal = new TransferJournal(this);
+    private boolean deferChanges;
 
     public ItemPortHandler(int size, int slotCapacity, INotifyChangeFunction changed) {
         super(size);
@@ -108,7 +112,7 @@ public class ItemPortHandler extends ItemStackHandler {
         }
         // read counts
         if (ct.contains("counts")) {
-            int[] arr = ct.getIntArray("counts");
+            int[] arr = ct.getIntArray("counts").orElseGet(() -> new int[0]);
             int len = Math.min(arr.length, actualCounts.length);
             System.arraycopy(arr, 0, actualCounts, 0, len);
         } else {
@@ -148,7 +152,7 @@ public class ItemPortHandler extends ItemStackHandler {
     protected void onContentsChanged(int slot) {
         reindexSlot(slot);
         contentRevision++;
-        changed.call();
+        notifyChanged();
     }
 
     private void reindexSlot(int slot) {
@@ -184,6 +188,50 @@ public class ItemPortHandler extends ItemStackHandler {
         } else {
             fullSlots.computeIfAbsent(stack.getItem(), ignored -> new BitSet()).set(slot);
         }
+    }
+
+    private void notifyChanged() {
+        if (!deferChanges) {
+            changed.call();
+        }
+    }
+
+    @Override
+    public TransferJournal journal() {
+        return journal;
+    }
+
+    @Override
+    public void deferChanges(boolean defer) {
+        deferChanges = defer;
+    }
+
+    @Override
+    public void contentsCommitted() {
+        changed.call();
+    }
+
+    @Override
+    public Object captureContents() {
+        var copies = new ItemStack[stacks.size()];
+        for (int i = 0; i < copies.length; i++) {
+            copies[i] = stacks.get(i).copy();
+        }
+        return new Contents(copies, actualCounts.clone());
+    }
+
+    @Override
+    public void restoreContents(Object contents) {
+        var saved = (Contents) contents;
+        for (int i = 0; i < saved.stacks().length; i++) {
+            stacks.set(i, saved.stacks()[i]);
+            actualCounts[i] = saved.counts()[i];
+            reindexSlot(i);
+        }
+        contentRevision++;
+    }
+
+    private record Contents(ItemStack[] stacks, int[] counts) {
     }
 
     public long contentRevision() {
@@ -564,7 +612,7 @@ public class ItemPortHandler extends ItemStackHandler {
             reindexSlot(i);
         }
         contentRevision++;
-        changed.call();
+        notifyChanged();
     }
 
     /**

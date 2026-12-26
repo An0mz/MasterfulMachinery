@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.entity;
 
+import net.minecraft.world.entity.EntitySpawnReason;
+import io.ticticboom.mods.mm.util.TagIO;
 import io.ticticboom.mods.mm.port.PortContent;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -12,7 +14,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -64,7 +66,7 @@ public class EntityPortStorage implements IPortStorage {
     public List<net.minecraft.network.chat.Component> describeContents() {
         var lines = new ArrayList<net.minecraft.network.chat.Component>();
         lines.add(net.minecraft.network.chat.Component.translatable("jade.mm.port.mobs", entities.size(), model.capacity()));
-        var counts = new java.util.LinkedHashMap<ResourceLocation, Integer>();
+        var counts = new java.util.LinkedHashMap<Identifier, Integer>();
         for (var entry : entities) {
             counts.merge(entry.type(), 1, Integer::sum);
         }
@@ -96,8 +98,8 @@ public class EntityPortStorage implements IPortStorage {
             return false;
         }
         if (model.mode() == EntityPortMode.STORED) {
-            var data = new CompoundTag();
-            if (!entity.save(data)) {
+            var data = TagIO.saveEntity(entity);
+            if (data == null) {
                 return false;
             }
             entities.add(PortEntity.stored(id, entity.getUUID(), data));
@@ -200,15 +202,15 @@ public class EntityPortStorage implements IPortStorage {
         }
         int created = 0;
         for (int i = 0; i < made; i++) {
-            var entity = type.create(serverLevel);
+            var entity = type.create(serverLevel, EntitySpawnReason.MOB_SUMMONED);
             if (entity == null) {
                 break;
             }
             var target = center();
-            entity.moveTo(target.x, target.y, target.z, entity.getYRot(), entity.getXRot());
+            entity.snapTo(target.x, target.y, target.z, entity.getYRot(), entity.getXRot());
             if (model.mode() == EntityPortMode.STORED) {
-                var data = new CompoundTag();
-                if (!entity.save(data)) {
+                var data = TagIO.saveEntity(entity);
+                if (data == null) {
                     break;
                 }
                 entities.add(PortEntity.stored(id, entity.getUUID(), data));
@@ -250,8 +252,8 @@ public class EntityPortStorage implements IPortStorage {
 
     private void spawnStored(ServerLevel level, PortEntity entry) {
         var target = center();
-        var spawned = EntityType.loadEntityRecursive(entry.data().copy(), level, entity -> {
-            entity.moveTo(target.x, target.y, target.z, entity.getYRot(), entity.getXRot());
+        var spawned = EntityType.loadEntityRecursive(entry.data().copy(), level, EntitySpawnReason.LOAD, entity -> {
+            entity.snapTo(target.x, target.y, target.z, entity.getYRot(), entity.getXRot());
             return entity;
         });
         if (spawned != null) {
@@ -277,7 +279,7 @@ public class EntityPortStorage implements IPortStorage {
             }
             if (model.singleBlockZone()) {
                 var target = center();
-                entity.moveTo(target.x, target.y, target.z, entity.getYRot(), entity.getXRot());
+                entity.snapTo(target.x, target.y, target.z, entity.getYRot(), entity.getXRot());
             }
             entity.setDeltaMovement(Vec3.ZERO);
         }
@@ -374,9 +376,9 @@ public class EntityPortStorage implements IPortStorage {
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         entities.clear();
-        var list = tag.getList("Entities", Tag.TAG_COMPOUND);
+        var list = tag.getListOrEmpty("Entities");
         for (int i = 0; i < list.size(); i++) {
-            var entry = PortEntity.load(list.getCompound(i));
+            var entry = PortEntity.load(list.getCompoundOrEmpty(i));
             if (entry != null) {
                 entities.add(entry);
             }

@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.replication.matter.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.util.WorldUtil;
 import com.hrznstudio.titanium.block_network.INetworkDirectionalConnection;
 import io.ticticboom.mods.mm.Ref;
@@ -26,14 +27,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class ReplicationMatterPortBlock extends Block implements IPortBlock, EntityBlock, INetworkDirectionalConnection {
+public class ReplicationMatterPortBlock extends Block implements IPortBlock, EntityBlock, INetworkDirectionalConnection, RemovalAwareBlock {
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public ReplicationMatterPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -65,11 +66,8 @@ public class ReplicationMatterPortBlock extends Block implements IPortBlock, Ent
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
-            WorldUtil.scheduleNearbyValidation(sl, pos);
-        }
-        super.onRemove(state, level, pos, newState, moving);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        WorldUtil.scheduleNearbyValidation(level, pos);
     }
 
     /**

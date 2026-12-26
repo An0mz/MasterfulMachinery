@@ -25,9 +25,9 @@ public enum EntityGroup {
             return false;
         }
         return switch (this) {
-            case BOSS -> type.is(Tags.EntityTypes.BOSSES);
+            case BOSS -> type.builtInRegistryHolder().is(Tags.EntityTypes.BOSSES);
             case HOSTILE -> switch (type.getCategory()) {
-                case MONSTER -> !type.is(Tags.EntityTypes.BOSSES);
+                case MONSTER -> !type.builtInRegistryHolder().is(Tags.EntityTypes.BOSSES);
                 default -> false;
             };
             case PASSIVE -> switch (type.getCategory()) {

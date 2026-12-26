@@ -165,8 +165,8 @@ public final class AssemblyJobs {
             return false;
         }
         AssemblyJob job = requiresController
-                ? AssemblyJob.create(player.serverLevel(), controllerPos, plan, perBlockFe)
-                : AssemblyJob.createWithoutController(player.serverLevel(), controllerPos, plan, perBlockFe);
+                ? AssemblyJob.create(player.level(), controllerPos, plan, perBlockFe)
+                : AssemblyJob.createWithoutController(player.level(), controllerPos, plan, perBlockFe);
         JOBS.put(player.getUUID(), new Build(job, source, instant));
         return true;
     }
@@ -193,20 +193,20 @@ public final class AssemblyJobs {
             if (player == null || player.level() != job.level()
                     || player.distanceToSqr(job.center().getCenter()) > MAX_DISTANCE_SQR) {
                 if (player != null) {
-                    player.displayClientMessage(job.tooFar(), true);
+                    player.sendOverlayMessage(job.tooFar());
                 }
                 it.remove();
                 continue;
             }
             Component stop = job.stopReason();
             if (stop != null) {
-                player.displayClientMessage(stop, true);
+                player.sendOverlayMessage(stop);
                 it.remove();
                 continue;
             }
             int jobBudget = job instanceof Build build && build.instant() ? Integer.MAX_VALUE : budget;
             if (job.tick(player, jobBudget)) {
-                player.displayClientMessage(job.summary(), true);
+                player.sendOverlayMessage(job.summary());
                 it.remove();
             }
         }

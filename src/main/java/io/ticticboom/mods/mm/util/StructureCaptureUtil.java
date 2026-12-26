@@ -11,14 +11,14 @@ import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.IControllerPart;
 import io.ticticboom.mods.mm.model.PortModel;
 import io.ticticboom.mods.mm.port.IPortPart;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.core.Direction;
 import org.jetbrains.annotations.NotNull;
@@ -73,7 +73,7 @@ public class StructureCaptureUtil {
         Map<Character, JsonObject> keyDefs = new LinkedHashMap<>();
         Set<Character> usedChars = new HashSet<>();
 
-        ResourceLocation foundController = null;
+        Identifier foundController = null;
         BlockPos controllerPos = null;
 
         // grid to hold characters for rotation; index: [relY][relZ][relX]
@@ -384,7 +384,7 @@ public class StructureCaptureUtil {
             }
             return def;
         }
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
         def.addProperty("block", id.toString());
         if (!Ref.ID.equals(id.getNamespace())) {
             var props = orientationProperties(BlockStateRotation.rotate(state, rotation));
@@ -398,7 +398,7 @@ public class StructureCaptureUtil {
     private static JsonArray orientationProperties(BlockState state) {
         var props = new JsonArray();
         for (Property<?> prop : state.getProperties()) {
-            if (prop instanceof DirectionProperty || prop.getValueClass() == Direction.Axis.class || SHAPE_PROPERTIES.contains(prop.getName())) {
+            if (prop.getValueClass() == Direction.class || prop.getValueClass() == Direction.Axis.class || SHAPE_PROPERTIES.contains(prop.getName())) {
                 var json = new JsonObject();
                 json.addProperty("property", prop.getName());
                 json.addProperty("value", valueName(state, prop));

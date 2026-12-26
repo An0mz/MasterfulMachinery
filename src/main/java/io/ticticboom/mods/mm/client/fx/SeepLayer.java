@@ -3,13 +3,13 @@ package io.ticticboom.mods.mm.client.fx;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Rotation;
 import io.ticticboom.mods.mm.Ref;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -19,7 +19,7 @@ import java.util.Arrays;
 
 public final class SeepLayer implements FxLayer {
     private static final int[] DEFAULT_PALETTE = {0x240306, 0x37050a, 0x4c080d, 0x5f0c11, 0x741416, 0x8c2421, 0xa8473f};
-    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(Ref.ID, "textures/fx/blood_white.png");
+    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath(Ref.ID, "textures/fx/blood_white.png");
     private static final int MAX_BLOCKS = 16;
     private static final double OFF = 0.0045;
     private static final int[][] DIRECTIONS = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
@@ -28,7 +28,7 @@ public final class SeepLayer implements FxLayer {
     private final String top;
     private final FxTint fixedColor;
     @Nullable
-    private final ResourceLocation tintTexture;
+    private final Identifier tintTexture;
     private final int[] palette;
     private final boolean portColor;
     private final boolean glow;
@@ -56,9 +56,9 @@ public final class SeepLayer implements FxLayer {
             tint = new FxTint(states.has("idle") ? tint.idle() : -1, states.has("working") ? tint.working() : -1);
         }
         fixedColor = tint;
-        ResourceLocation picked = null;
+        Identifier picked = null;
         if (json.has("texture")) {
-            picked = ResourceLocation.tryParse(json.get("texture").getAsString());
+            picked = Identifier.tryParse(json.get("texture").getAsString());
             if (picked == null) {
                 throw new IllegalArgumentException("seep 'texture' is not a valid id: " + json.get("texture").getAsString());
             }
@@ -685,7 +685,7 @@ public final class SeepLayer implements FxLayer {
                 }
                 if (vc == null) {
                     if (renderType == null) {
-                        renderType = RenderType.entityTranslucent(TEXTURE);
+                        renderType = FxRenderTypes.translucent(TEXTURE);
                     }
                     vc = ctx.buffers.getBuffer(renderType);
                 }
@@ -768,7 +768,7 @@ public final class SeepLayer implements FxLayer {
                 double ex = r.xFace ? edgePlane - r.sign * 0.5 / 16 : (edgeU + 0.5) / 16.0;
                 double ez = r.xFace ? (edgeU + 0.5) / 16.0 : edgePlane - r.sign * 0.5 / 16;
                 double hh = 0.5 / 16 * (1 + phEdge * 0.5);
-                FxMesh.box(vc, ctx.pose, ex, r.column.top - hh, ez, 0.5 / 16, hh, color(3, a), glow ? LightTexture.FULL_BRIGHT : underLight);
+                FxMesh.box(vc, ctx.pose, ex, r.column.top - hh, ez, 0.5 / 16, hh, color(3, a), glow ? LightCoordsUtil.FULL_BRIGHT : underLight);
             }
         }
 
@@ -1092,7 +1092,7 @@ public final class SeepLayer implements FxLayer {
 
         private void px(VertexConsumer vc, FxContext ctx, Face f, int uPx, int yPx, int wPx, int hPx, int col, int light, int inset) {
             if (glow) {
-                light = LightTexture.FULL_BRIGHT;
+                light = LightCoordsUtil.FULL_BRIGHT;
             }
             double u0 = uPx / 16.0;
             double u1 = (uPx + wPx) / 16.0;
@@ -1120,7 +1120,7 @@ public final class SeepLayer implements FxLayer {
 
         private void flat(VertexConsumer vc, FxContext ctx, double x0, double x1, double y, double z0, double z1, int col, int light, int ny) {
             if (glow) {
-                light = LightTexture.FULL_BRIGHT;
+                light = LightCoordsUtil.FULL_BRIGHT;
             }
             FxMesh.quad(vc, ctx.pose, x0, y, z0, 0, 0, x1, y, z0, 1, 0, x1, y, z1, 1, 1, x0, y, z1, 0, 1, col, light, 0, ny, 0);
         }

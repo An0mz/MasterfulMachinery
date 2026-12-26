@@ -3,7 +3,7 @@ package io.ticticboom.mods.mm.compat.jei.ingredient.entity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
@@ -38,12 +38,11 @@ public class EntityIngredientNames {
         if (!ingredient.tag()) {
             return BuiltInRegistries.ENTITY_TYPE.getOptional(ingredient.id()).orElse(null);
         }
-        var tag = BuiltInRegistries.ENTITY_TYPE.getTag(TagKey.create(Registries.ENTITY_TYPE, ingredient.id()));
+        var tag = BuiltInRegistries.ENTITY_TYPE.get(TagKey.create(Registries.ENTITY_TYPE, ingredient.id()));
         return tag.flatMap(holders -> holders.stream().findFirst().map(holder -> (EntityType<?>) holder.value())).orElse(null);
     }
 
     public static ItemStack icon(EntityIngredient ingredient) {
-        var egg = SpawnEggItem.byId(type(ingredient));
-        return egg == null ? ItemStack.EMPTY : new ItemStack(egg);
+        return SpawnEggItem.byId(type(ingredient)).map(ItemStack::new).orElse(ItemStack.EMPTY);
     }
 }

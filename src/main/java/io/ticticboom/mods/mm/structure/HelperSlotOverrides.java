@@ -1,14 +1,15 @@
 package io.ticticboom.mods.mm.structure;
 
+import io.ticticboom.mods.mm.util.LegacySavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.structure.layout.StructureKeyChar;
 import io.ticticboom.mods.mm.structure.layout.StructureLayout;
 import io.ticticboom.mods.mm.structure.layout.StructureLayoutPiece;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -25,7 +26,8 @@ import java.util.TreeSet;
 
 @EventBusSubscriber(modid = Ref.ID)
 public final class HelperSlotOverrides extends SavedData {
-    private static final String DATA_ID = "mm_helper_slots";
+    private static final SavedDataType<HelperSlotOverrides> TYPE = new SavedDataType<>(Ref.id("helper_slots"), HelperSlotOverrides::new,
+            CompoundTag.CODEC.xmap(HelperSlotOverrides::load, HelperSlotOverrides::save));
     public static final int MAX_LIMIT = 64;
     public static final int MAX_RULES = 4096;
 
@@ -37,17 +39,17 @@ public final class HelperSlotOverrides extends SavedData {
 
     public enum Action { TOGGLE_KEY, SET_MAX, RESET }
 
-    private static volatile Map<ResourceLocation, Rule> server;
-    private static volatile Map<ResourceLocation, Rule> client = Map.of();
+    private static volatile Map<Identifier, Rule> server;
+    private static volatile Map<Identifier, Rule> client = Map.of();
 
-    private final Map<ResourceLocation, Rule> rules = new LinkedHashMap<>();
+    private final Map<Identifier, Rule> rules = new LinkedHashMap<>();
 
     @Nullable
-    public static Rule rule(ResourceLocation structureId, boolean clientSide) {
+    public static Rule rule(Identifier structureId, boolean clientSide) {
         if (clientSide) {
             return client.get(structureId);
         }
-        Map<ResourceLocation, Rule> current = server;
+        Map<Identifier, Rule> current = server;
         if (current == null) {
             MinecraftServer running = ServerLifecycleHooks.getCurrentServer();
             if (running == null) {
@@ -58,17 +60,16 @@ public final class HelperSlotOverrides extends SavedData {
         return current.get(structureId);
     }
 
-    public static Map<ResourceLocation, Rule> clientSnapshot() {
+    public static Map<Identifier, Rule> clientSnapshot() {
         return client;
     }
 
-    public static void receive(Map<ResourceLocation, Rule> rules) {
+    public static void receive(Map<Identifier, Rule> rules) {
         client = Map.copyOf(rules);
     }
 
     public static HelperSlotOverrides get(MinecraftServer running) {
-        HelperSlotOverrides data = running.overworld().getDataStorage()
-                .computeIfAbsent(new SavedData.Factory<>(HelperSlotOverrides::new, HelperSlotOverrides::load, null), DATA_ID);
+        HelperSlotOverrides data = LegacySavedData.getOrImport(running, TYPE, "mm_helper_slots", HelperSlotOverrides::load);
         server = data.snapshot();
         return data;
     }
@@ -79,7 +80,7 @@ public final class HelperSlotOverrides extends SavedData {
         client = Map.of();
     }
 
-    public Map<ResourceLocation, Rule> snapshot() {
+    public Map<Identifier, Rule> snapshot() {
         return Map.copyOf(rules);
     }
 
@@ -99,7 +100,7 @@ public final class HelperSlotOverrides extends SavedData {
         return admin != null ? admin : fromStructure(model);
     }
 
-    public boolean apply(Action action, ResourceLocation structureId, char key, int value) {
+    public boolean apply(Action action, Identifier structureId, char key, int value) {
         StructureModel model = StructureManager.STRUCTURES.get(structureId);
         if (model == null) {
             return false;
@@ -135,7 +136,7 @@ public final class HelperSlotOverrides extends SavedData {
         return true;
     }
 
-    private boolean put(ResourceLocation structureId, Rule rule) {
+    private boolean put(Identifier structureId, Rule rule) {
         if (!rules.containsKey(structureId) && rules.size() >= MAX_RULES) {
             return false;
         }
@@ -143,27 +144,27 @@ public final class HelperSlotOverrides extends SavedData {
         return true;
     }
 
-    private static HelperSlotOverrides load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static HelperSlotOverrides load(CompoundTag tag) {
         HelperSlotOverrides data = new HelperSlotOverrides();
-        ListTag entries = tag.getList("Rules", Tag.TAG_COMPOUND);
+        ListTag entries = tag.getListOrEmpty("Rules");
         for (int i = 0; i < entries.size() && data.rules.size() < MAX_RULES; i++) {
-            CompoundTag entry = entries.getCompound(i);
-            ResourceLocation id = ResourceLocation.tryParse(entry.getString("Structure"));
+            CompoundTag entry = entries.getCompoundOrEmpty(i);
+            Identifier id = Identifier.tryParse(entry.getStringOr("Structure", ""));
             if (id == null) {
                 continue;
             }
             Set<Character> keys = new LinkedHashSet<>();
-            for (char c : entry.getString("Keys").toCharArray()) {
+            for (char c : entry.getStringOr("Keys", "").toCharArray()) {
                 keys.add(c);
             }
-            int max = entry.contains("Max") ? entry.getInt("Max") : -1;
+            int max = entry.contains("Max") ? entry.getIntOr("Max", 0) : -1;
             data.rules.put(id, new Rule(keys, Math.max(-1, Math.min(MAX_LIMIT, max))));
         }
         return data;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    private CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
         ListTag entries = new ListTag();
         rules.forEach((id, rule) -> {
             CompoundTag entry = new CompoundTag();

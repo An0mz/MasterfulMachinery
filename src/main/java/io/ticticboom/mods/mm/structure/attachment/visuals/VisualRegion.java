@@ -8,7 +8,7 @@ import io.ticticboom.mods.mm.structure.layout.StructureKeyChar;
 import io.ticticboom.mods.mm.structure.layout.StructureLayout;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Rotation;
 import org.jetbrains.annotations.Nullable;
 
@@ -81,7 +81,7 @@ public class VisualRegion {
         return cells;
     }
 
-    public void validate(ResourceLocation structureId, StructureLayout layout, String type, String hidden) {
+    public void validate(Identifier structureId, StructureLayout layout, String type, String hidden) {
         if (area != null) {
             if (!isKey(layout, area)) {
                 Ref.LOG.warn("Structure {}: {} area '{}' is not a key in the layout", structureId, type, area);

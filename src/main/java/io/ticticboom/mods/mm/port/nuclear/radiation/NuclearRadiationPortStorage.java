@@ -1,5 +1,9 @@
 package io.ticticboom.mods.mm.port.nuclear.radiation;
 
+import io.ticticboom.mods.mm.util.TagIO;
+import io.ticticboom.mods.mm.cap.MMCapabilities;
+import io.ticticboom.mods.mm.cap.transfer.TransferJournal;
+import io.ticticboom.mods.mm.cap.transfer.JournaledHandler;
 import io.ticticboom.mods.mm.port.PortContent;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -23,13 +27,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.capabilities.BlockCapability;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
@@ -269,7 +272,7 @@ public class NuclearRadiationPortStorage implements IPortStorage {
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         for (String entry : model.carriers()) {
             if (entry.startsWith("#")) {
-                var tag = ResourceLocation.tryParse(entry.substring(1));
+                var tag = Identifier.tryParse(entry.substring(1));
                 if (tag != null && stack.is(TagKey.create(Registries.ITEM, tag))) {
                     return true;
                 }
@@ -424,7 +427,7 @@ public class NuclearRadiationPortStorage implements IPortStorage {
 
     @Override
     public <T> boolean hasCapability(BlockCapability<T, ?> capability) {
-        return capability == Capabilities.ItemHandler.BLOCK;
+        return capability == MMCapabilities.ITEM;
     }
 
     @Override
@@ -440,7 +443,7 @@ public class NuclearRadiationPortStorage implements IPortStorage {
         }
         unresolved.forEach(entry -> list.add(entry.copy()));
         tag.put("Isotopes", list);
-        tag.put("Slot", items.serializeNBT(registries));
+        tag.put("Slot", TagIO.saveStacks(items, registries));
         tag.putInt("Priority", priority);
         return tag;
     }
@@ -450,16 +453,16 @@ public class NuclearRadiationPortStorage implements IPortStorage {
         stored.clear();
         unresolved.clear();
         displayBq.clear();
-        var list = tag.getList("Isotopes", Tag.TAG_COMPOUND);
+        var list = tag.getListOrEmpty("Isotopes");
         for (int i = 0; i < list.size(); i++) {
-            var entry = list.getCompound(i);
-            var id = entry.getString("Isotope");
-            displayBq.merge(id, entry.getDouble("Bq"), Double::sum);
+            var entry = list.getCompoundOrEmpty(i);
+            var id = entry.getStringOr("Isotope", "");
+            displayBq.merge(id, entry.getDoubleOr("Bq", 0.0), Double::sum);
             var isotope = IsotopeRegistry.get(id);
             if (isotope == null) {
                 unresolved.add(entry.copy());
             } else {
-                stored.put(id, new IsotopeStack(isotope, entry.getDouble("Atoms"), entry.getLong("Time")));
+                stored.put(id, new IsotopeStack(isotope, entry.getDoubleOr("Atoms", 0.0), entry.getLongOr("Time", 0L)));
             }
         }
         loading = true;
@@ -469,7 +472,7 @@ public class NuclearRadiationPortStorage implements IPortStorage {
             }
             if (tag.contains("Slot")) {
                 var saved = new ItemStackHandler();
-                saved.deserializeNBT(registries, tag.getCompound("Slot"));
+                TagIO.loadStacks(saved, tag.getCompoundOrEmpty("Slot"), registries);
                 for (int i = 0; i < Math.min(saved.getSlots(), items.getSlots()); i++) {
                     items.setStackInSlot(i, saved.getStackInSlot(i));
                 }
@@ -477,7 +480,7 @@ public class NuclearRadiationPortStorage implements IPortStorage {
         } finally {
             loading = false;
         }
-        priority = Math.max(0, Math.min(10, tag.getInt("Priority")));
+        priority = Math.max(0, Math.min(10, tag.getIntOr("Priority", 0)));
     }
 
     @Override
@@ -518,7 +521,43 @@ public class NuclearRadiationPortStorage implements IPortStorage {
         this.priority = Math.max(0, Math.min(10, priority));
     }
 
-    private class AutomationHandler implements IItemHandler {
+    private class AutomationHandler implements IItemHandler, JournaledHandler {
+        private final TransferJournal journal = new TransferJournal(this);
+
+        @Override
+        public TransferJournal journal() {
+            return journal;
+        }
+
+        @Override
+        public Object captureContents() {
+            var copies = new ItemStack[items.getSlots()];
+            for (int i = 0; i < copies.length; i++) {
+                copies[i] = items.getStackInSlot(i).copy();
+            }
+            return copies;
+        }
+
+        @Override
+        public void restoreContents(Object contents) {
+            var copies = (ItemStack[]) contents;
+            loading = true;
+            for (int i = 0; i < copies.length; i++) {
+                items.setStackInSlot(i, copies[i]);
+            }
+            loading = false;
+        }
+
+        @Override
+        public void deferChanges(boolean defer) {
+            loading = defer;
+        }
+
+        @Override
+        public void contentsCommitted() {
+            changed.call();
+        }
+
         @Override
         public int getSlots() {
             return inputSide ? 1 : 2;

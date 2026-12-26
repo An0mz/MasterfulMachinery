@@ -1,16 +1,18 @@
 package io.ticticboom.mods.mm.tool;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
+import io.ticticboom.mods.mm.util.BlockUtils;
 import io.ticticboom.mods.mm.config.MMConfig;
 import io.ticticboom.mods.mm.builder.AssemblyJobs;
 import io.ticticboom.mods.mm.builder.DismantlePlanner;
 import io.ticticboom.mods.mm.networklink.NetworkLink;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -36,7 +38,7 @@ public class MultiblockToolItem extends Item {
     private static Supplier<Component> dismantleKeyName = () -> Component.literal("F");
 
     public MultiblockToolItem() {
-        super(new Item.Properties().stacksTo(1));
+        super(BlockUtils.itemProperties("structure_builder").stacksTo(1));
     }
 
     public static void setDismantleKeyName(Supplier<Component> name) {
@@ -44,15 +46,15 @@ public class MultiblockToolItem extends Item {
     }
 
     @Override
-    public @NotNull InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public @NotNull InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!player.isShiftKeyDown()) {
-            return InteractionResultHolder.pass(stack);
+            return InteractionResult.PASS;
         }
         if (!level.isClientSide()) {
             openStore((ServerPlayer) player, stack, hand);
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     private static void openStore(ServerPlayer player, ItemStack stack, InteractionHand hand) {
@@ -99,7 +101,7 @@ public class MultiblockToolItem extends Item {
                 openStore(serverPlayer, context.getItemInHand(), context.getHand());
             }
         }
-        return InteractionResult.sidedSuccess(context.getLevel().isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     private static InteractionResult build(UseOnContext context) {
@@ -108,37 +110,37 @@ public class MultiblockToolItem extends Item {
         ItemStack stack = context.getItemInHand();
         if (ToolData.structure(stack) == null && ToolData.builderStructure(stack) == null) {
             if (!level.isClientSide()) {
-                player.displayClientMessage(Component.translatable("message.mm.tool.no_structure"), true);
+                player.sendOverlayMessage(Component.translatable("message.mm.tool.no_structure"));
             }
-            return InteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         if (level.isClientSide() || !(player instanceof ServerPlayer serverPlayer)) {
-            return InteractionResult.sidedSuccess(level.isClientSide());
+            return InteractionResult.SUCCESS;
         }
         Component busy = AssemblyJobs.busyMessage(serverPlayer);
         if (busy != null) {
-            player.displayClientMessage(busy, true);
+            player.sendOverlayMessage(busy);
             return InteractionResult.FAIL;
         }
         ToolBuilds.Result result = ToolBuilds.prepare(level, player, stack, context.getClickedPos(), context.getClickedFace());
         if (result.notice() != null && noticeDue(serverPlayer)) {
-            player.displayClientMessage(result.notice(), false);
+            player.sendSystemMessage(result.notice());
         }
         if (result.prepared() == null) {
-            player.displayClientMessage(result.error(), true);
+            player.sendOverlayMessage(result.error());
             return InteractionResult.FAIL;
         }
         ToolBuilds.Prepared build = result.prepared();
         if (!AssemblyJobs.start(serverPlayer, build.controllerPos(), build.plan(), build.source(), build.perBlockFe(),
                 build.requiresController(), ToolData.instantBuild(stack))) {
-            player.displayClientMessage(Component.translatable("message.mm.assemble.busy"), true);
+            player.sendOverlayMessage(Component.translatable("message.mm.assemble.busy"));
             return InteractionResult.FAIL;
         }
         return InteractionResult.CONSUME;
     }
 
     private static boolean noticeDue(ServerPlayer player) {
-        int now = player.server.getTickCount();
+        int now = player.level().getServer().getTickCount();
         Integer last = LAST_NOTICE.get(player.getUUID());
         if (last != null && now - last >= 0 && now - last < NOTICE_TICKS) {
             return false;
@@ -165,26 +167,26 @@ public class MultiblockToolItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        ResourceLocation structure = ToolData.structure(stack);
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        Identifier structure = ToolData.structure(stack);
         if (structure == null) {
             structure = ToolData.builderStructure(stack);
         }
         if (structure != null) {
-            tooltip.add(Component.translatable("tooltip.mm.structure_builder.structure", structure.toString()).withStyle(ChatFormatting.GRAY));
+            tooltip.accept(Component.translatable("tooltip.mm.structure_builder.structure", structure.toString()).withStyle(ChatFormatting.GRAY));
         } else {
-            tooltip.add(Component.translatable("tooltip.mm.structure_builder.no_structure").withStyle(ChatFormatting.DARK_GRAY));
+            tooltip.accept(Component.translatable("tooltip.mm.structure_builder.no_structure").withStyle(ChatFormatting.DARK_GRAY));
         }
         int capacity = MMConfig.TOOL_ENERGY_CAPACITY;
         int energy = ToolEnergy.of(stack).getEnergyStored();
-        tooltip.add(Component.translatable("tooltip.mm.structure_builder.energy", energy, capacity).withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.mm.structure_builder.energy", energy, capacity).withStyle(ChatFormatting.GRAY));
         var network = NetworkLink.AVAILABLE ? ToolData.network(stack) : null;
         if (network != null) {
-            tooltip.add(Component.translatable("tooltip.mm.structure_builder.network",
-                    network.pos().toShortString(), network.dimension().location().getPath()).withStyle(ChatFormatting.AQUA));
+            tooltip.accept(Component.translatable("tooltip.mm.structure_builder.network",
+                    network.pos().toShortString(), network.dimension().identifier().getPath()).withStyle(ChatFormatting.AQUA));
         } else if (NetworkLink.AVAILABLE) {
-            tooltip.add(Component.translatable("tooltip.mm.structure_builder.no_network").withStyle(ChatFormatting.DARK_GRAY));
+            tooltip.accept(Component.translatable("tooltip.mm.structure_builder.no_network").withStyle(ChatFormatting.DARK_GRAY));
         }
-        tooltip.add(Component.translatable("tooltip.mm.structure_builder.usage", dismantleKeyName.get()).withStyle(ChatFormatting.DARK_GRAY));
+        tooltip.accept(Component.translatable("tooltip.mm.structure_builder.usage", dismantleKeyName.get()).withStyle(ChatFormatting.DARK_GRAY));
     }
 }

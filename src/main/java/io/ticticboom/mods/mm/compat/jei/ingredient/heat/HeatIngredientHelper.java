@@ -5,7 +5,7 @@ import io.ticticboom.mods.mm.compat.jei.ingredient.MMJeiIngredients;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,12 +21,12 @@ public class HeatIngredientHelper implements IIngredientHelper<HeatStack> {
     }
 
     @Override
-    public @NotNull String getUniqueId(@NotNull HeatStack ingredient, @NotNull UidContext context) {
+    public @NotNull String getUid(@NotNull HeatStack ingredient, @NotNull UidContext context) {
         return "mekanism/heat";
     }
 
     @Override
-    public @NotNull ResourceLocation getResourceLocation(@NotNull HeatStack ingredient) {
+    public @NotNull Identifier getIdentifier(@NotNull HeatStack ingredient) {
         return Ref.id("mekanism/heat");
     }
 

@@ -2,14 +2,14 @@ package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 public final class RippleLayer implements FxLayer {
     private static final int SIDES = 16;
 
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
@@ -128,13 +128,13 @@ public final class RippleLayer implements FxLayer {
                         vc = ctx.buffers.getBuffer(FxFluidSprite.renderType(false));
                     } else {
                         if (renderType == null) {
-                            renderType = RenderType.entityTranslucent(texture);
+                            renderType = FxRenderTypes.translucent(texture);
                         }
                         vc = ctx.buffers.getBuffer(renderType);
                     }
                 }
                 int col = FxColor.argb(a, FxColor.pick(portColor, color, ctx, sprite), 1.25);
-                int light = glow ? LightTexture.FULL_BRIGHT : c.lightAt(c.landing() + 0.5);
+                int light = glow ? LightCoordsUtil.FULL_BRIGHT : c.lightAt(c.landing() + 0.5);
                 double y = c.landing() + 0.017;
                 double ri = Math.max(0, rr - width);
                 double[] cos = FxTrig.cos(SIDES);

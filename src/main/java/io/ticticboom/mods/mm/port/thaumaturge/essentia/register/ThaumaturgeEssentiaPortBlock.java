@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.thaumaturge.essentia.register;
 
+import net.minecraft.server.level.ServerLevel;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -22,13 +24,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class ThaumaturgeEssentiaPortBlock extends Block implements EntityBlock, IPortBlock {
+public class ThaumaturgeEssentiaPortBlock extends Block implements EntityBlock, IPortBlock, RemovalAwareBlock {
 
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
 
     public ThaumaturgeEssentiaPortBlock(PortModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
     }
@@ -69,11 +71,8 @@ public class ThaumaturgeEssentiaPortBlock extends Block implements EntityBlock, 
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!state.is(newState.getBlock())) {
-            NetworkLink.beforePortRemoved(level, pos);
-        }
-        super.onRemove(state, level, pos, newState, moved);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        NetworkLink.beforePortRemoved(level, pos);
     }
 
     @Override

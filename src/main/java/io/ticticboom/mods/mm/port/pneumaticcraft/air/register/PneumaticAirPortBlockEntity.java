@@ -1,5 +1,9 @@
 package io.ticticboom.mods.mm.port.pneumaticcraft.air.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
+import io.ticticboom.mods.mm.util.TagIO;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.model.PortModel;
 import io.ticticboom.mods.mm.port.IPortBlockEntity;
@@ -16,8 +20,6 @@ import me.desht.pneumaticcraft.common.block.entity.AbstractAirHandlingBlockEntit
 import me.desht.pneumaticcraft.common.block.entity.AbstractPneumaticCraftBlockEntity;
 import me.desht.pneumaticcraft.common.block.entity.AbstractTickingBlockEntity;
 import me.desht.pneumaticcraft.common.capabilities.MachineAirHandler;
-import me.desht.pneumaticcraft.common.inventory.handler.BaseItemStackHandler;
-import me.desht.pneumaticcraft.common.item.AssemblyProgramItem;
 import me.desht.pneumaticcraft.common.upgrades.ModUpgrades;
 import me.desht.pneumaticcraft.common.util.DirectionUtil;
 import net.minecraft.core.BlockPos;
@@ -35,7 +37,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,12 +49,6 @@ public class PneumaticAirPortBlockEntity extends AbstractTickingBlockEntity impl
     private final boolean isInput;
 
     private final PneumaticAirPortStorage storage;
-
-    private final ItemStackHandler itemHandler = new BaseItemStackHandler(this, 1) {
-        public boolean isItemValid(int slot, ItemStack itemStack) {
-            return itemStack.isEmpty() || itemStack.getItem() instanceof AssemblyProgramItem;
-        }
-    };
 
     public PneumaticAirPortBlockEntity(PortModel model, RegistryGroupHolder groupHolder, boolean isInput, BlockPos pos, BlockState state) {
         super(groupHolder.getBe().get(), pos, state);
@@ -122,30 +117,46 @@ public class PneumaticAirPortBlockEntity extends AbstractTickingBlockEntity impl
 
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        tag.put(Ref.NBT_STORAGE_KEY, storage.save(new CompoundTag(), registries));
-        super.saveAdditional(tag, registries);
+    public void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
+        saveTag(tag, TagIO.registries(level));
+        TagIO.write(output, tag);
     }
 
     @Override
-    public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        storage.load(tag.getCompound(Ref.NBT_STORAGE_KEY), registries);
-        super.loadAdditional(tag, registries);
+    public void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        loadTag(TagIO.read(input), input.lookup());
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        RemovalAwareBlock.notify(level, pos, state);
+    }
+
+    protected void saveTag(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.put(Ref.NBT_STORAGE_KEY, storage.save(new CompoundTag(), registries));
+    }
+
+    protected void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+        storage.load(tag.getCompoundOrEmpty(Ref.NBT_STORAGE_KEY), registries);
     }
 
     @Override
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
-        saveAdditional(tag, registries);
+        saveTag(tag, registries);
         return tag;
     }
 
 
 
 
-    public void onNeighborBlockUpdate(BlockPos fromPos) {
+    public void onNeighborBlockUpdate() {
         this.setChanged();
-        super.onNeighborBlockUpdate(fromPos);
+        super.onNeighborBlockUpdate();
         storage.onNeighborBlockUpdate();
     }
 

@@ -4,12 +4,12 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.builder.DismantlePlanner;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import io.ticticboom.mods.mm.net.packet.ToolDismantlePkt;
 import io.ticticboom.mods.mm.net.packet.ToolRotatePkt;
 import io.ticticboom.mods.mm.tool.MultiblockToolItem;
 import io.ticticboom.mods.mm.tool.ToolDismantles;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -32,10 +32,11 @@ import org.lwjgl.glfw.GLFW;
 import java.util.List;
 import java.util.Objects;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public class ToolKeys {
+    public static final KeyMapping.Category CATEGORY = new KeyMapping.Category(Ref.id("main"));
     public static final KeyMapping DISMANTLE = new KeyMapping("key.mm.dismantle", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F, "key.categories.mm");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F, CATEGORY);
     public static final int HOLD_TICKS = 20;
     private static final int BAR_SEGMENTS = 10;
     private static final int ROTATE_PREVIEW_TICKS = 40;
@@ -57,6 +58,7 @@ public class ToolKeys {
 
     @SubscribeEvent
     public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.registerCategory(CATEGORY);
         event.register(DISMANTLE);
     }
 
@@ -87,7 +89,7 @@ public class ToolKeys {
 
     private static void loseTarget(Player player) {
         if (barShown) {
-            player.displayClientMessage(Component.empty(), true);
+            player.sendOverlayMessage(Component.empty());
             barShown = false;
         }
         holdAim = null;
@@ -96,7 +98,7 @@ public class ToolKeys {
         holdTicks = 0;
     }
 
-    @EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+    @EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
     public static final class Input {
         private Input() {
         }
@@ -163,21 +165,21 @@ public class ToolKeys {
             }
             if (holdController == null) {
                 if (barShown) {
-                    player.displayClientMessage(Component.empty(), true);
+                    player.sendOverlayMessage(Component.empty());
                     barShown = false;
                 }
                 if (!noMachineShown) {
-                    player.displayClientMessage(Component.translatable("message.mm.tool.dismantle.no_machine"), true);
+                    player.sendOverlayMessage(Component.translatable("message.mm.tool.dismantle.no_machine"));
                     noMachineShown = true;
                 }
                 return;
             }
             noMachineShown = false;
             holdTicks++;
-            player.displayClientMessage(Component.translatable("message.mm.tool.dismantle.progress", bar(holdTicks)), true);
+            player.sendOverlayMessage(Component.translatable("message.mm.tool.dismantle.progress", bar(holdTicks)));
             barShown = true;
             if (holdTicks >= HOLD_TICKS) {
-                PacketDistributor.sendToServer(new ToolDismantlePkt(holdAim));
+                ClientPacketDistributor.sendToServer(new ToolDismantlePkt(holdAim));
                 holdLatched = true;
                 barShown = false;
                 holdAim = null;
@@ -238,7 +240,7 @@ public class ToolKeys {
             scrollAccum += delta;
             while (Math.abs(scrollAccum) >= 1) {
                 int step = scrollAccum > 0 ? 1 : -1;
-                PacketDistributor.sendToServer(new ToolRotatePkt(step));
+                ClientPacketDistributor.sendToServer(new ToolRotatePkt(step));
                 scrollAccum -= step;
             }
             lastRotateTime = mc.level.getGameTime();

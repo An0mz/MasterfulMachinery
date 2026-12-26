@@ -2,16 +2,16 @@ package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public final class DripLayer implements FxLayer {
     private final String at;
     @Nullable
     private final String to;
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
@@ -139,12 +139,12 @@ public final class DripLayer implements FxLayer {
                         vc = ctx.buffers.getBuffer(FxFluidSprite.renderType(true));
                     } else {
                         if (renderType == null) {
-                            renderType = RenderType.entityTranslucentCull(texture);
+                            renderType = FxRenderTypes.translucentCull(texture);
                         }
                         vc = ctx.buffers.getBuffer(renderType);
                     }
                 }
-                FxMesh.lathe(vc, ctx.pose, c.x, c.top - 0.002, c.z, radius, dy, 5, sides, col, glow ? LightTexture.FULL_BRIGHT : c.lightAt(c.top - 0.5),
+                FxMesh.lathe(vc, ctx.pose, c.x, c.top - 0.002, c.z, radius, dy, 5, sides, col, glow ? LightCoordsUtil.FULL_BRIGHT : c.lightAt(c.top - 0.5),
                         c.index * 0.25, ctx.time * 0.05, sprite);
             }
         }

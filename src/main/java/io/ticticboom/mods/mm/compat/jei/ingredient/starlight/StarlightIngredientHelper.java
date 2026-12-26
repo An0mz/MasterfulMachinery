@@ -5,7 +5,7 @@ import io.ticticboom.mods.mm.compat.jei.ingredient.MMJeiIngredients;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,12 +21,12 @@ public class StarlightIngredientHelper implements IIngredientHelper<StarlightIng
     }
 
     @Override
-    public @NotNull String getUniqueId(@NotNull StarlightIngredient ingredient, @NotNull UidContext context) {
+    public @NotNull String getUid(@NotNull StarlightIngredient ingredient, @NotNull UidContext context) {
         return "astralsorcery/starlight/" + (ingredient.constellation() == null ? "any" : ingredient.constellation());
     }
 
     @Override
-    public @NotNull ResourceLocation getResourceLocation(@NotNull StarlightIngredient ingredient) {
+    public @NotNull Identifier getIdentifier(@NotNull StarlightIngredient ingredient) {
         return ingredient.constellation() != null ? ingredient.constellation() : Ref.id("astralsorcery/starlight");
     }
 

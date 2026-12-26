@@ -60,6 +60,6 @@ public class MMRepositorySource implements RepositorySource {
     }
 
     private Pack.Metadata createPackMetadata() {
-        return new Pack.Metadata(type.nameComponent(), PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of());
+        return new Pack.Metadata(type.nameComponent(), PackCompatibility.COMPATIBLE, FeatureFlagSet.of(), List.of(), false);
     }
 }

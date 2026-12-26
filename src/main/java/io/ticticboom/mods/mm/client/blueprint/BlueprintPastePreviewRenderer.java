@@ -1,5 +1,8 @@
 package io.ticticboom.mods.mm.client.blueprint;
 
+import io.ticticboom.mods.mm.client.structure.GuiStructureLevel;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import io.ticticboom.mods.mm.client.render.LineBoxes;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import io.ticticboom.mods.mm.Ref;
@@ -8,9 +11,7 @@ import io.ticticboom.mods.mm.item.BlueprintItem;
 import io.ticticboom.mods.mm.structure.StructureModel;
 import io.ticticboom.mods.mm.util.StructurePasteUtil;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -27,7 +28,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,7 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class BlueprintPastePreviewRenderer {
     private static final int REFRESH_TICKS = 10;
 
@@ -43,8 +43,7 @@ public final class BlueprintPastePreviewRenderer {
     private static Direction keyFacing;
     private static StructureModel keyStructure;
     private static long keyBucket;
-    private static Map<BlockPos, BlockState> ghosts = Map.of();
-    private static Map<BlockPos, ModelData> ghostData = Map.of();
+    private static GuiStructureLevel ghosts = new GuiStructureLevel();
     private static List<BlockPos> obstructed = List.of();
     private static AABB bounds;
 
@@ -85,36 +84,30 @@ public final class BlueprintPastePreviewRenderer {
             clear();
             return;
         }
-        Map<BlockPos, BlockState> toDraw = new LinkedHashMap<>();
-        Map<BlockPos, ModelData> data = new HashMap<>();
+        var toDraw = new GuiStructureLevel();
         List<BlockPos> blocked = new ArrayList<>();
         for (StructurePasteUtil.PlannedBlock planned : plan) {
             if (!StructurePasteUtil.canPlaceAt(level, planned)) {
                 blocked.add(planned.pos());
             } else if (!level.getBlockState(planned.pos()).is(planned.state().getBlock())) {
-                toDraw.put(planned.pos(), planned.state());
-                if (!planned.camos().isEmpty()) {
-                    data.put(planned.pos(), GhostBlocks.modelData(planned.state(), planned.pos(), planned.camos()));
-                }
+                toDraw.put(planned.pos(), planned.state(), GhostBlocks.camoPreview(planned.state(), planned.pos(), planned.camos()));
             }
         }
         ghosts = toDraw;
-        ghostData = data;
         obstructed = blocked;
         bounds = StructurePasteUtil.bounds(plan);
     }
 
     private static void clear() {
-        ghosts = Map.of();
-        ghostData = Map.of();
+        ghosts = new GuiStructureLevel();
         obstructed = List.of();
         bounds = null;
         keyStructure = null;
     }
 
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || bounds == null) {
+    public static void onRenderLevel(RenderLevelStageEvent.AfterTranslucentBlocks event) {
+        if (bounds == null) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -122,18 +115,18 @@ public final class BlueprintPastePreviewRenderer {
             return;
         }
         PoseStack poseStack = event.getPoseStack();
-        Vec3 camera = event.getCamera().getPosition();
+        Vec3 camera = event.getLevelRenderState().cameraRenderState.pos;
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
-        GhostBlocks.render(poseStack, buffers, mc.getBlockRenderer(), ghosts, ghostData);
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        GhostBlocks.render(poseStack, buffers, ghosts);
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         for (BlockPos pos : obstructed) {
-            LevelRenderer.renderLineBox(poseStack, lines, new AABB(pos).inflate(0.01D), 1.0F, 0.0F, 0.0F, 1.0F);
+            LineBoxes.draw(poseStack, lines, new AABB(pos).inflate(0.01D), 1.0F, 0.0F, 0.0F, 1.0F);
         }
         boolean clear = obstructed.isEmpty();
-        LevelRenderer.renderLineBox(poseStack, lines, bounds.inflate(0.02D), clear ? 0.0F : 1.0F, clear ? 1.0F : 0.0F, clear ? 0.05F : 0.0F, 1.0F);
-        buffers.endBatch(RenderType.lines());
+        LineBoxes.draw(poseStack, lines, bounds.inflate(0.02D), clear ? 0.0F : 1.0F, clear ? 1.0F : 0.0F, clear ? 0.05F : 0.0F, 1.0F);
+        buffers.endBatch(RenderTypes.lines());
         poseStack.popPose();
     }
 

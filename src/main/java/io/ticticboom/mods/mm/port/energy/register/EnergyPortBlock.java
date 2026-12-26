@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.energy.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import net.minecraft.network.chat.MutableComponent;
@@ -26,14 +27,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class EnergyPortBlock extends Block implements IPortBlock, EntityBlock {
+public class EnergyPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public EnergyPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -65,11 +66,8 @@ public class EnergyPortBlock extends Block implements IPortBlock, EntityBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean p_60519_) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
-            WorldUtil.scheduleNearbyValidation(sl, pos);
-        }
-        super.onRemove(state, level, pos, newState, p_60519_);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        WorldUtil.scheduleNearbyValidation(level, pos);
     }
 
     /**

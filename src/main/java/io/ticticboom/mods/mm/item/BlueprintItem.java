@@ -1,12 +1,15 @@
 package io.ticticboom.mods.mm.item;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
+import io.ticticboom.mods.mm.util.BlockUtils;
 import io.ticticboom.mods.mm.util.ItemNbtUtil;
 
 import io.ticticboom.mods.mm.structure.StructureManager;
 import io.ticticboom.mods.mm.structure.StructureModel;
 import io.ticticboom.mods.mm.util.StructurePasteUtil;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -26,7 +29,7 @@ public class BlueprintItem extends Item {
     public static final String TAG_STRUCTURE_NAME = "MMStructureName";
 
     public BlueprintItem() {
-        super(new Properties());
+        super(BlockUtils.itemProperties("blueprint"));
     }
 
     @Override
@@ -40,15 +43,15 @@ public class BlueprintItem extends Item {
     }
 
     @Override
-    public void appendHoverText(@NotNull ItemStack stack, Item.TooltipContext context, @NotNull List<Component> texts, @NotNull TooltipFlag tipFlag) {
-        super.appendHoverText(stack, context, texts, tipFlag);
+    public void appendHoverText(@NotNull ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> texts, @NotNull TooltipFlag tipFlag) {
+        super.appendHoverText(stack, context, display, texts, tipFlag);
         var structure = getStructure(stack);
         if (structure == null) {
             return;
         }
 
-        texts.add(Component.translatable("item.mm.blueprint.tooltip.structure", structure.displayName()));
-        texts.add(Component.translatable("item.mm.blueprint.tooltip.creative"));
+        texts.accept(Component.translatable("item.mm.blueprint.tooltip.structure", structure.displayName()));
+        texts.accept(Component.translatable("item.mm.blueprint.tooltip.creative"));
     }
 
     @Override
@@ -65,19 +68,19 @@ public class BlueprintItem extends Item {
 
         StructureModel structure = getStructure(context.getItemInHand());
         if (structure == null) {
-            if (!level.isClientSide) {
-                player.displayClientMessage(Component.translatable("item.mm.blueprint.message.no_structure"), true);
+            if (!level.isClientSide()) {
+                player.sendOverlayMessage(Component.translatable("item.mm.blueprint.message.no_structure"));
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return InteractionResult.SUCCESS;
         }
 
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             return InteractionResult.SUCCESS;
         }
 
         Rotation rotation = rotationFromPlayer(player);
         StructurePasteUtil.PasteResult result = StructurePasteUtil.paste((ServerLevel) level, player, structure, context.getClickedPos(), context.getClickedFace(), rotation, player.getDirection());
-        player.displayClientMessage(result.message(), true);
+        player.sendOverlayMessage(result.message());
         return result.success() ? InteractionResult.CONSUME : InteractionResult.FAIL;
     }
 
@@ -90,7 +93,7 @@ public class BlueprintItem extends Item {
         };
     }
 
-    public ItemStack getStructureInstance(ResourceLocation structureId) {
+    public ItemStack getStructureInstance(Identifier structureId) {
         ItemStack defaultInstance = getDefaultInstance();
         ItemNbtUtil.mutate(defaultInstance, __t -> __t.putString(TAG_STRUCTURE, structureId.toString()));
 
@@ -103,17 +106,17 @@ public class BlueprintItem extends Item {
     }
 
     @Nullable
-    public static ResourceLocation getStructureId(ItemStack stack) {
+    public static Identifier getStructureId(ItemStack stack) {
         if (!ItemNbtUtil.hasTag(stack)) {
             return null;
         }
 
         assert ItemNbtUtil.getTag(stack) != null;
-        return ResourceLocation.tryParse(ItemNbtUtil.getTag(stack).getString(TAG_STRUCTURE));
+        return Identifier.tryParse(ItemNbtUtil.getTag(stack).getStringOr(TAG_STRUCTURE, ""));
     }
 
     public static StructureModel getStructure(ItemStack stack) {
-        ResourceLocation id = getStructureId(stack);
+        Identifier id = getStructureId(stack);
         if (id == null) {
             return null;
         }
@@ -132,13 +135,13 @@ public class BlueprintItem extends Item {
         // stored value is shown literally rather than treated as a translation key.
         if (ItemNbtUtil.hasTag(stack)) {
             assert ItemNbtUtil.getTag(stack) != null;
-            String storedName = ItemNbtUtil.getTag(stack).getString(TAG_STRUCTURE_NAME);
+            String storedName = ItemNbtUtil.getTag(stack).getStringOr(TAG_STRUCTURE_NAME, "");
             if (!storedName.isBlank()) {
                 return Component.literal(storedName);
             }
         }
 
-        ResourceLocation id = getStructureId(stack);
+        Identifier id = getStructureId(stack);
         return id == null ? null : Component.literal(id.toString());
     }
 }

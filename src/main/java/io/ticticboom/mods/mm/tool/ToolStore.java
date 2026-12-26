@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.tool;
 
+import net.neoforged.neoforge.transfer.access.ItemAccess;
+import io.ticticboom.mods.mm.util.TagIO;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -42,7 +44,7 @@ public class ToolStore extends ItemStackHandler {
     }
 
     private void read(ItemStack stack) {
-        deserializeNBT(registries, ToolComponents.read(stack, ToolComponents.STORE));
+        readStore(registries, ToolComponents.read(stack, ToolComponents.STORE));
     }
 
     public ItemStack toolStack() {
@@ -58,7 +60,7 @@ public class ToolStore extends ItemStackHandler {
         if (toolStack.isEmpty()) {
             return;
         }
-        toolStack.set(ToolComponents.STORE.get(), CustomData.of(serializeNBT(registries)));
+        toolStack.set(ToolComponents.STORE.get(), CustomData.of(writeStore(registries)));
     }
 
     @Override
@@ -93,11 +95,10 @@ public class ToolStore extends ItemStackHandler {
                 && !stack.has(DataComponents.BLOCK_ENTITY_DATA)
                 && !stack.has(DataComponents.CONTAINER)
                 && !stack.has(DataComponents.BUNDLE_CONTENTS)
-                && stack.getCapability(Capabilities.ItemHandler.ITEM) == null;
+                && stack.getCapability(Capabilities.Item.ITEM, ItemAccess.forStack(stack)) == null;
     }
 
-    @Override
-    public @NotNull CompoundTag serializeNBT(HolderLookup.@NotNull Provider provider) {
+    public @NotNull CompoundTag writeStore(HolderLookup.@NotNull Provider provider) {
         var nbt = new CompoundTag();
         var list = new ListTag();
         for (int i = 0; i < stacks.size(); i++) {
@@ -105,7 +106,7 @@ public class ToolStore extends ItemStackHandler {
             if (stack.isEmpty()) {
                 continue;
             }
-            var itemTag = (CompoundTag) stack.copyWithCount(1).save(provider);
+            var itemTag = (CompoundTag) TagIO.saveItem(provider, stack.copyWithCount(1));
             itemTag.putInt("Slot", i);
             itemTag.putInt(COUNT_KEY, stack.getCount());
             list.add(itemTag);
@@ -115,19 +116,18 @@ public class ToolStore extends ItemStackHandler {
         return nbt;
     }
 
-    @Override
-    public void deserializeNBT(HolderLookup.@NotNull Provider provider, @NotNull CompoundTag nbt) {
-        setSize(nbt.contains("Size", Tag.TAG_INT) ? nbt.getInt("Size") : SLOTS);
-        ListTag items = nbt.getList("Items", Tag.TAG_COMPOUND);
+    public void readStore(HolderLookup.@NotNull Provider provider, @NotNull CompoundTag nbt) {
+        setSize(nbt.contains("Size") ? nbt.getIntOr("Size", 0) : SLOTS);
+        ListTag items = nbt.getListOrEmpty("Items");
         for (int i = 0; i < items.size(); i++) {
-            CompoundTag itemTag = items.getCompound(i);
-            int slot = itemTag.getInt("Slot");
+            CompoundTag itemTag = items.getCompoundOrEmpty(i);
+            int slot = itemTag.getIntOr("Slot", 0);
             if (slot < 0 || slot >= stacks.size()) {
                 continue;
             }
-            ItemStack stack = ItemStack.parseOptional(provider, itemTag);
-            if (!stack.isEmpty() && itemTag.contains(COUNT_KEY, Tag.TAG_INT)) {
-                stack.setCount(itemTag.getInt(COUNT_KEY));
+            ItemStack stack = TagIO.loadItem(provider, itemTag);
+            if (!stack.isEmpty() && itemTag.contains(COUNT_KEY)) {
+                stack.setCount(itemTag.getIntOr(COUNT_KEY, 0));
             }
             stacks.set(slot, stack);
         }

@@ -4,7 +4,7 @@ import io.ticticboom.mods.mm.builder.TierPrefs;
 import io.ticticboom.mods.mm.networklink.LinkData;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,23 +25,23 @@ public final class ToolData {
         return ToolComponents.read(stack, ToolComponents.SETTINGS);
     }
 
-    public static @Nullable ResourceLocation structure(ItemStack stack) {
+    public static @Nullable Identifier structure(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        if (!tag.contains(STRUCTURE_KEY, Tag.TAG_STRING) || tag.getBoolean(BUILDER_KEY)) {
+        if (!tag.contains(STRUCTURE_KEY) || tag.getBooleanOr(BUILDER_KEY, false)) {
             return null;
         }
-        return ResourceLocation.tryParse(tag.getString(STRUCTURE_KEY));
+        return Identifier.tryParse(tag.getStringOr(STRUCTURE_KEY, ""));
     }
 
-    public static @Nullable ResourceLocation builderStructure(ItemStack stack) {
+    public static @Nullable Identifier builderStructure(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        if (!tag.contains(STRUCTURE_KEY, Tag.TAG_STRING) || !tag.getBoolean(BUILDER_KEY)) {
+        if (!tag.contains(STRUCTURE_KEY) || !tag.getBooleanOr(BUILDER_KEY, false)) {
             return null;
         }
-        return ResourceLocation.tryParse(tag.getString(STRUCTURE_KEY));
+        return Identifier.tryParse(tag.getStringOr(STRUCTURE_KEY, ""));
     }
 
-    public static void setStructure(ItemStack stack, @Nullable ResourceLocation id) {
+    public static void setStructure(ItemStack stack, @Nullable Identifier id) {
         ToolComponents.update(stack, ToolComponents.SETTINGS, tag -> {
             if (id == null) {
                 tag.remove(STRUCTURE_KEY);
@@ -52,7 +52,7 @@ public final class ToolData {
         });
     }
 
-    public static void setBuilderStructure(ItemStack stack, ResourceLocation id) {
+    public static void setBuilderStructure(ItemStack stack, Identifier id) {
         ToolComponents.update(stack, ToolComponents.SETTINGS, tag -> {
             tag.putString(STRUCTURE_KEY, id.toString());
             tag.putBoolean(BUILDER_KEY, true);
@@ -60,7 +60,7 @@ public final class ToolData {
     }
 
     public static int extraTurns(ItemStack stack) {
-        return Math.floorMod(tag(stack).getInt(TURNS_KEY), 4);
+        return Math.floorMod(tag(stack).getIntOr(TURNS_KEY, 0), 4);
     }
 
     public static void setExtraTurns(ItemStack stack, int turns) {
@@ -69,10 +69,10 @@ public final class ToolData {
 
     public static TierPrefs tiers(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        if (!tag.contains(TIERS_KEY, Tag.TAG_COMPOUND)) {
+        if (!tag.contains(TIERS_KEY)) {
             return new TierPrefs();
         }
-        return TierPrefs.load(tag.getCompound(TIERS_KEY));
+        return TierPrefs.load(tag.getCompoundOrEmpty(TIERS_KEY));
     }
 
     public static void setTiers(ItemStack stack, TierPrefs prefs) {
@@ -82,10 +82,10 @@ public final class ToolData {
     @Nullable
     public static LinkData.NetworkPos network(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        if (!tag.contains(NETWORK_KEY, Tag.TAG_COMPOUND)) {
+        if (!tag.contains(NETWORK_KEY)) {
             return null;
         }
-        return LinkData.NetworkPos.load(tag.getCompound(NETWORK_KEY));
+        return LinkData.NetworkPos.load(tag.getCompoundOrEmpty(NETWORK_KEY));
     }
 
     public static void setNetwork(ItemStack stack, @Nullable LinkData.NetworkPos network) {
@@ -100,7 +100,7 @@ public final class ToolData {
 
     public static boolean useMe(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        return !tag.contains(USE_ME_KEY, Tag.TAG_BYTE) || tag.getBoolean(USE_ME_KEY);
+        return !tag.contains(USE_ME_KEY) || tag.getBooleanOr(USE_ME_KEY, false);
     }
 
     public static void setUseMe(ItemStack stack, boolean value) {
@@ -109,7 +109,7 @@ public final class ToolData {
 
     public static boolean autoCraft(ItemStack stack) {
         CompoundTag tag = tag(stack);
-        return !tag.contains(AUTOCRAFT_KEY, Tag.TAG_BYTE) || tag.getBoolean(AUTOCRAFT_KEY);
+        return !tag.contains(AUTOCRAFT_KEY) || tag.getBooleanOr(AUTOCRAFT_KEY, false);
     }
 
     public static void setAutoCraft(ItemStack stack, boolean value) {
@@ -117,7 +117,7 @@ public final class ToolData {
     }
 
     public static boolean instantBuild(ItemStack stack) {
-        return tag(stack).getBoolean(INSTANT_BUILD_KEY);
+        return tag(stack).getBooleanOr(INSTANT_BUILD_KEY, false);
     }
 
     public static void setInstantBuild(ItemStack stack, boolean value) {

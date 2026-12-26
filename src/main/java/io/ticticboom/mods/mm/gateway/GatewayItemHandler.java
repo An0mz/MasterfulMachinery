@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.gateway;
 
+import io.ticticboom.mods.mm.cap.transfer.JournaledHandler;
+import io.ticticboom.mods.mm.cap.transfer.JournaledGroup;
 import io.ticticboom.mods.mm.cap.MMCapabilities;
 import io.ticticboom.mods.mm.port.IPortStorage;
 import io.ticticboom.mods.mm.port.item.ItemPortHandler;
@@ -11,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
-public class GatewayItemHandler implements IItemHandler {
+public class GatewayItemHandler implements IItemHandler, JournaledGroup {
     private final Supplier<List<IPortStorage>> inputs;
     private final Supplier<List<IPortStorage>> outputs;
 
@@ -106,5 +108,10 @@ public class GatewayItemHandler implements IItemHandler {
     @Override
     public boolean isItemValid(int slot, @NotNull ItemStack stack) {
         return true;
+    }
+
+    @Override
+    public List<JournaledHandler> journaledHandlers() {
+        return JournaledGroup.collect(all());
     }
 }

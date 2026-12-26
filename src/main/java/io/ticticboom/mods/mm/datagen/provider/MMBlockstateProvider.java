@@ -1,34 +1,49 @@
 package io.ticticboom.mods.mm.datagen.provider;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import io.ticticboom.mods.mm.Ref;
-import io.ticticboom.mods.mm.extra.IExtraBlock;
 import io.ticticboom.mods.mm.controller.IControllerBlock;
+import io.ticticboom.mods.mm.extra.IExtraBlock;
 import io.ticticboom.mods.mm.port.IPortBlock;
 import io.ticticboom.mods.mm.setup.MMRegisters;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataGenerator;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.data.DataProvider;
+import net.minecraft.data.PackOutput;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.client.model.generators.*;
-import net.neoforged.neoforge.client.model.generators.loaders.CompositeModelBuilder;
-import net.neoforged.neoforge.common.data.ExistingFileHelper;
-import net.neoforged.neoforge.registries.DeferredHolder;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 
-import static net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
-public class MMBlockstateProvider extends BlockStateProvider {
+public class MMBlockstateProvider implements DataProvider {
+    private static final String CUBE = "minecraft:block/block";
 
-    private final DataGenerator generator;
+    private final PackOutput.PathProvider modelPaths;
+    private final PackOutput.PathProvider statePaths;
+    private final Map<Identifier, JsonObject> models = new LinkedHashMap<>();
+    private final Map<Identifier, JsonObject> states = new LinkedHashMap<>();
 
-    public MMBlockstateProvider(DataGenerator generator, ExistingFileHelper exFileHelper) {
-        super(generator.getPackOutput(), Ref.ID, exFileHelper);
-        this.generator = generator;
+    public MMBlockstateProvider(DataGenerator generator) {
+        var output = generator.getPackOutput();
+        this.modelPaths = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "models");
+        this.statePaths = output.createPathProvider(PackOutput.Target.RESOURCE_PACK, "blockstates");
     }
 
     @Override
-    protected void registerStatesAndModels() {
-        for (DeferredHolder<Block, ? extends Block> entry : MMRegisters.BLOCKS.getEntries()) {
+    public CompletableFuture<?> run(CachedOutput cache) {
+        models.clear();
+        states.clear();
+        for (var entry : MMRegisters.BLOCKS.getEntries()) {
             Block block = entry.get();
             if (block instanceof IControllerBlock controllerPart) {
                 controllerPart.generateModel(this);
@@ -40,158 +55,157 @@ public class MMBlockstateProvider extends BlockStateProvider {
                 eb.generateModel(this);
             }
         }
+        var writes = new ArrayList<CompletableFuture<?>>();
+        models.forEach((id, json) -> writes.add(DataProvider.saveStable(cache, json, modelPaths.json(id))));
+        states.forEach((id, json) -> writes.add(DataProvider.saveStable(cache, json, statePaths.json(id))));
+        return CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new));
     }
 
-    public BlockModelBuilder dynamicBlockNorthOverlay(ResourceLocation loc, ResourceLocation baseTexture, ResourceLocation overlayTexture) {
-        return models().getBuilder(loc.toString()).parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-            .texture("particle", overlayTexture)
-                .transforms()
-                .transform(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .end()
-                .customLoader(CompositeModelBuilder::begin)
-                .child("base", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/cube_all")))
-                        .texture("all", baseTexture)
-                        .renderType("solid")
-                )
-                .child("overlay", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                        .texture("overlay", overlayTexture)
-                        .element()
-                        .from(0, 0, 0)
-                        .to(16, 16, 16)
-                        .face(Direction.NORTH)
-                        .uvs(0,0, 16, 16)
-                        .texture("#overlay")
-                        .end()
-                        .end()
-                        .renderType("translucent")
-                )
-                .end();
+    @Override
+    public String getName() {
+        return "MM Block Models";
     }
 
-    public BlockModelBuilder controllerModel(ResourceLocation loc, ResourceLocation baseTexture, ResourceLocation frameTexture, ResourceLocation screenTexture) {
-        return models().getBuilder(loc.toString()).parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                .texture("particle", frameTexture)
-                .transforms()
-                .transform(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .end()
-                .customLoader(CompositeModelBuilder::begin)
-                .child("base", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/cube_all")))
-                        .texture("all", baseTexture)
-                        .renderType("solid")
-                )
-                .child("overlay", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                        .texture("overlay", frameTexture)
-                        .element()
-                        .from(0, 0, 0)
-                        .to(16, 16, 16)
-                        .face(Direction.NORTH)
-                        .uvs(0, 0, 16, 16)
-                        .texture("#overlay")
-                        .end()
-                        .end()
-                        .renderType("translucent")
-                )
-                .child("screen", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                        .texture("screen", screenTexture)
-                        .element()
-                        .from(0, 0, 0)
-                        .to(16, 16, 16)
-                        .face(Direction.NORTH)
-                        .uvs(0, 0, 16, 16)
-                        .texture("#screen")
-                        .tintindex(0)
-                        .end()
-                        .end()
-                        .renderType("translucent")
-                )
-                .end();
+    public Identifier dynamicBlockNorthOverlay(Identifier loc, Identifier baseTexture, Identifier overlayTexture) {
+        return new LayeredModel(overlayTexture)
+                .layer("base", baseTexture, false, -1, Direction.values())
+                .layer("overlay", overlayTexture, true, -1, Direction.NORTH)
+                .save(loc);
     }
 
-    public BlockModelBuilder dynamicBlock(ResourceLocation loc, ResourceLocation baseTexture, ResourceLocation overlayTexture) {
-        return models().getBuilder(loc.toString()).parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                .texture("particle", overlayTexture)
-                .transforms()
-                .transform(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .end()
-                .customLoader(CompositeModelBuilder::begin)
-                .child("base", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/cube_all")))
-                        .texture("all", baseTexture)
-                        .renderType("solid")
-                )
-                .child("overlay", this.models().nested().parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                        .texture("overlay", overlayTexture)
-                        .element()
-                        .from(0, 0, 0)
-                        .to(16, 16, 16)
-                        .allFaces((dir, uv) -> uv.texture("#overlay").uvs(0, 0, 16, 16))
-                        .end()
-                        .renderType("translucent")
-                )
-                .end();
+    public Identifier controllerModel(Identifier loc, Identifier baseTexture, Identifier frameTexture, Identifier screenTexture) {
+        return new LayeredModel(frameTexture)
+                .layer("base", baseTexture, false, -1, Direction.values())
+                .layer("overlay", frameTexture, true, -1, Direction.NORTH)
+                .layer("screen", screenTexture, true, 0, Direction.NORTH)
+                .save(loc);
     }
 
-    public BlockModelBuilder connectedBlock(ResourceLocation loc, ResourceLocation overlayTexture) {
-        var builder = models().getBuilder(loc.toString()).parent(new ModelFile.UncheckedModelFile(mcLoc("block/block")))
-                .texture("particle", Ref.id("block/base_block_ctm0"))
-                .texture("overlay", overlayTexture);
+    public Identifier dynamicBlock(Identifier loc, Identifier baseTexture, Identifier overlayTexture) {
+        return new LayeredModel(overlayTexture)
+                .layer("base", baseTexture, false, -1, Direction.values())
+                .layer("overlay", overlayTexture, true, -1, Direction.values())
+                .save(loc);
+    }
+
+    public void connectedBlock(Block block, Identifier overlayTexture) {
+        var id = BuiltInRegistries.BLOCK.getKey(block);
+        dynamicBlock(id, Ref.id("block/base_block_ctm0"), overlayTexture);
+        var tiles = new JsonArray();
         for (int i = 0; i < 5; i++) {
-            builder.texture("tile" + i, Ref.id("block/base_block_ctm" + i));
+            tiles.add(Ref.id("block/base_block_ctm" + i).toString());
         }
-        return builder.transforms()
-                .transform(ItemDisplayContext.THIRD_PERSON_LEFT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .transform(ItemDisplayContext.THIRD_PERSON_RIGHT_HAND)
-                .rotation(75F, 45F, 0F)
-                .translation(0F, 2.5F, 0)
-                .scale(0.375F, 0.375F, 0.375F)
-                .end()
-                .end()
-                .customLoader(ConnectedModelBuilder::begin)
-                .end();
+        var model = new JsonObject();
+        model.addProperty("type", Ref.id("connected").toString());
+        model.add("tiles", tiles);
+        model.addProperty("overlay", overlayTexture.toString());
+        var variants = new JsonObject();
+        variants.add("", model);
+        saveVariants(block, variants);
     }
 
-    public BlockModelBuilder customBlock(ResourceLocation loc, ResourceLocation model) {
-        return models().getBuilder(loc.toString()).parent(new ModelFile.UncheckedModelFile(model));
+    public Identifier customBlock(Identifier loc, Identifier model) {
+        var json = new JsonObject();
+        json.addProperty("parent", model.toString());
+        return saveModel(loc, json);
     }
 
-    public void directionalState(Block block, ModelFile modelFile) {
-        this.getVariantBuilder(block) // Get variant builder
-                .forAllStates(state -> // For all possible states
-                        ConfiguredModel.builder() // Creates configured model builder
-                                .modelFile(modelFile) // Can show 'modelFile'
-                                .rotationY((int) state.getValue(HORIZONTAL_FACING).toYRot())
-                                // Rotates 'modelFile' on the Y axis depending on the property
-                                .build() // Creates the array of configured models
-                );
+    public void simpleBlock(Block block, Identifier model) {
+        var variants = new JsonObject();
+        variants.add("", new Placement(model, 0).toJson());
+        saveVariants(block, variants);
+    }
+
+    public void stateModels(Block block, Function<BlockState, Placement> placements) {
+        var variants = new JsonObject();
+        for (BlockState state : block.getStateDefinition().getPossibleStates()) {
+            variants.add(variantKey(state), placements.apply(state).toJson());
+        }
+        saveVariants(block, variants);
+    }
+
+    private void saveVariants(Block block, JsonObject variants) {
+        var json = new JsonObject();
+        json.add("variants", variants);
+        states.put(BuiltInRegistries.BLOCK.getKey(block), json);
+    }
+
+    private Identifier saveModel(Identifier loc, JsonObject json) {
+        var id = loc.withPrefix("block/");
+        models.put(id, json);
+        return id;
+    }
+
+    private static String variantKey(BlockState state) {
+        return state.getProperties().stream().map(property -> property.getName() + "=" + valueName(state, property)).collect(Collectors.joining(","));
+    }
+
+    private static <T extends Comparable<T>> String valueName(BlockState state, Property<T> property) {
+        return property.getName(state.getValue(property));
+    }
+
+    public record Placement(Identifier model, int rotationY) {
+        private JsonObject toJson() {
+            var json = new JsonObject();
+            json.addProperty("model", model.toString());
+            int turn = Math.floorMod(rotationY, 360);
+            if (turn != 0) {
+                json.addProperty("y", turn);
+            }
+            return json;
+        }
+    }
+
+    private class LayeredModel {
+        private final JsonObject textures = new JsonObject();
+        private final JsonArray elements = new JsonArray();
+
+        private LayeredModel(Identifier particle) {
+            textures.addProperty("particle", particle.toString());
+        }
+
+        private LayeredModel layer(String name, Identifier texture, boolean translucent, int tint, Direction... sides) {
+            if (translucent) {
+                var material = new JsonObject();
+                material.addProperty("sprite", texture.toString());
+                material.addProperty("force_translucent", true);
+                textures.add(name, material);
+            } else {
+                textures.addProperty(name, texture.toString());
+            }
+            var faces = new JsonObject();
+            for (Direction side : sides) {
+                var face = new JsonObject();
+                face.add("uv", numbers(0, 0, 16, 16));
+                face.addProperty("texture", "#" + name);
+                face.addProperty("cullface", side.getSerializedName());
+                if (tint >= 0) {
+                    face.addProperty("tintindex", tint);
+                }
+                faces.add(side.getSerializedName(), face);
+            }
+            var element = new JsonObject();
+            element.add("from", numbers(0, 0, 0));
+            element.add("to", numbers(16, 16, 16));
+            element.add("faces", faces);
+            elements.add(element);
+            return this;
+        }
+
+        private Identifier save(Identifier loc) {
+            var json = new JsonObject();
+            json.addProperty("parent", CUBE);
+            json.add("textures", textures);
+            json.add("elements", elements);
+            return saveModel(loc, json);
+        }
+    }
+
+    private static JsonArray numbers(int... values) {
+        var array = new JsonArray();
+        for (int value : values) {
+            array.add(value);
+        }
+        return array;
     }
 }

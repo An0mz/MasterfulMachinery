@@ -21,13 +21,13 @@ import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -51,12 +51,12 @@ public class MergeEnchantmentsOutputEntry implements IRecipeOutputEntry {
     private final Item item;
     private final TagKey<Item> tag;
     private final Integer maxLevel;
-    private final Map<ResourceLocation, Integer> maxLevels;
+    private final Map<Identifier, Integer> maxLevels;
     private final boolean allowConflicting;
     private final boolean allowUnsupported;
     private final boolean leftoverBook;
 
-    public MergeEnchantmentsOutputEntry(Item item, TagKey<Item> tag, Integer maxLevel, Map<ResourceLocation, Integer> maxLevels, boolean allowConflicting, boolean allowUnsupported, boolean leftoverBook) {
+    public MergeEnchantmentsOutputEntry(Item item, TagKey<Item> tag, Integer maxLevel, Map<Identifier, Integer> maxLevels, boolean allowConflicting, boolean allowUnsupported, boolean leftoverBook) {
         this.item = item;
         this.tag = tag;
         this.maxLevel = maxLevel == null ? null : clampLevel(maxLevel);
@@ -75,15 +75,15 @@ public class MergeEnchantmentsOutputEntry implements IRecipeOutputEntry {
             if (raw.startsWith("#")) {
                 tag = TagKey.create(Registries.ITEM, ParserUtils.parseId(new JsonPrimitive(raw.substring(1))));
             } else {
-                ResourceLocation itemId = ParserUtils.parseId(json, "item");
+                Identifier itemId = ParserUtils.parseId(json, "item");
                 if (!BuiltInRegistries.ITEM.containsKey(itemId)) {
                     throw new RuntimeException(String.format("Could not find item [%s] which is required by an MM recipe", itemId));
                 }
-                item = BuiltInRegistries.ITEM.get(itemId);
+                item = BuiltInRegistries.ITEM.getValue(itemId);
             }
         }
         Integer maxLevel = json.has("maxLevel") ? json.get("maxLevel").getAsInt() : null;
-        Map<ResourceLocation, Integer> maxLevels = new LinkedHashMap<>();
+        Map<Identifier, Integer> maxLevels = new LinkedHashMap<>();
         if (json.has("maxLevels")) {
             for (Map.Entry<String, JsonElement> entry : json.getAsJsonObject("maxLevels").entrySet()) {
                 maxLevels.put(ParserUtils.parseId(new JsonPrimitive(entry.getKey())), entry.getValue().getAsInt());
@@ -183,7 +183,7 @@ public class MergeEnchantmentsOutputEntry implements IRecipeOutputEntry {
             int next = list.getInt(i);
             level = level == next ? level + 1 : Math.max(level, next);
         }
-        Integer specific = holder.unwrapKey().map(k -> maxLevels.get(k.location())).orElse(null);
+        Integer specific = holder.unwrapKey().map(k -> maxLevels.get(k.identifier())).orElse(null);
         int cap = specific != null ? specific
                 : maxLevel != null ? maxLevel
                 : Math.max(holder.value().getMaxLevel(), list.getInt(list.size() - 1));
@@ -200,7 +200,7 @@ public class MergeEnchantmentsOutputEntry implements IRecipeOutputEntry {
     }
 
     private static String key(Holder<Enchantment> holder) {
-        return holder.unwrapKey().map(k -> k.location().toString()).orElse("");
+        return holder.unwrapKey().map(k -> k.identifier().toString()).orElse("");
     }
 
     @Override

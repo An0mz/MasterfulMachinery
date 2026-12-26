@@ -1,13 +1,15 @@
 package io.ticticboom.mods.mm.tool;
 
+import io.ticticboom.mods.mm.util.LegacySavedData;
+import io.ticticboom.mods.mm.Ref;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import io.ticticboom.mods.mm.builder.structure.BuildableStructureRegistry;
 import io.ticticboom.mods.mm.structure.StructureManager;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
@@ -18,13 +20,14 @@ import java.util.List;
 import java.util.Map;
 
 public final class StructureCategories extends SavedData {
+    private static final SavedDataType<StructureCategories> TYPE = new SavedDataType<>(Ref.id("structure_categories"), StructureCategories::new,
+            CompoundTag.CODEC.xmap(StructureCategories::load, StructureCategories::save));
     public static final String DEFAULT = "Uncategorized";
-    private static final String DATA_ID = "mm_structure_categories";
     private static final int MAX_CATEGORIES = 64;
     private static final int MAX_ASSIGNMENTS = 4096;
 
     public record Snapshot(List<String> categories, Map<String, String> assignments, long revision) {
-        public String category(ResourceLocation id, boolean builder) {
+        public String category(Identifier id, boolean builder) {
             return assignments.getOrDefault(key(id, builder), DEFAULT);
         }
     }
@@ -35,7 +38,7 @@ public final class StructureCategories extends SavedData {
 
     public enum Action { CREATE, RENAME, DELETE, ASSIGN }
 
-    public static String key(ResourceLocation id, boolean builder) {
+    public static String key(Identifier id, boolean builder) {
         return (builder ? "builder|" : "mm|") + id;
     }
 
@@ -46,32 +49,32 @@ public final class StructureCategories extends SavedData {
     }
 
     public static StructureCategories get(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(new SavedData.Factory<>(StructureCategories::new, StructureCategories::load, null), DATA_ID);
+        return LegacySavedData.getOrImport(server, TYPE, "mm_structure_categories", StructureCategories::load);
     }
 
     public Snapshot snapshot() {
         return new Snapshot(List.copyOf(categories), Map.copyOf(assignments), 0);
     }
 
-    private static StructureCategories load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static StructureCategories load(CompoundTag tag) {
         StructureCategories data = new StructureCategories();
-        ListTag names = tag.getList("Categories", Tag.TAG_STRING);
+        ListTag names = tag.getListOrEmpty("Categories");
         for (int i = 0; i < names.size() && data.categories.size() < MAX_CATEGORIES; i++) {
-            String name = names.getString(i);
+            String name = names.getStringOr(i, "");
             if (validName(name) && !data.containsName(name)) data.categories.add(name);
         }
-        ListTag entries = tag.getList("Assignments", Tag.TAG_COMPOUND);
+        ListTag entries = tag.getListOrEmpty("Assignments");
         for (int i = 0; i < entries.size() && data.assignments.size() < MAX_ASSIGNMENTS; i++) {
-            CompoundTag entry = entries.getCompound(i);
-            String key = entry.getString("Structure");
-            String category = entry.getString("Category");
+            CompoundTag entry = entries.getCompoundOrEmpty(i);
+            String key = entry.getStringOr("Structure", "");
+            String category = entry.getStringOr("Category", "");
             if (validKey(key) && data.categories.contains(category)) data.assignments.put(key, category);
         }
         return data;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    private CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
         ListTag names = new ListTag();
         for (String name : categories) names.add(StringTag.valueOf(name));
         tag.put("Categories", names);
@@ -126,11 +129,11 @@ public final class StructureCategories extends SavedData {
         int split = key.indexOf('|');
         if (split < 1 || split == key.length() - 1) return false;
         if (!key.startsWith("builder|") && !key.startsWith("mm|")) return false;
-        return ResourceLocation.tryParse(key.substring(split + 1)) != null;
+        return Identifier.tryParse(key.substring(split + 1)) != null;
     }
 
     private static boolean knownStructure(String key) {
-        ResourceLocation id = ResourceLocation.tryParse(key.substring(key.indexOf('|') + 1));
+        Identifier id = Identifier.tryParse(key.substring(key.indexOf('|') + 1));
         return key.startsWith("builder|") ? BuildableStructureRegistry.SERVER.get(id) != null
                 : StructureManager.STRUCTURES.containsKey(id);
     }

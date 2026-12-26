@@ -2,12 +2,12 @@ package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 
 public final class DropsLayer implements FxLayer {
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
@@ -145,7 +145,7 @@ public final class DropsLayer implements FxLayer {
             }
             FxFluidSprite sprite = portTexture ? ctx.portFlowing : null;
             if (renderType == null) {
-                renderType = RenderType.entityTranslucentCull(texture);
+                renderType = FxRenderTypes.translucentCull(texture);
             }
             VertexConsumer vc = ctx.buffers.getBuffer(sprite != null ? FxFluidSprite.renderType(true) : renderType);
             int col = FxColor.argb((int) (255 * alpha * ctx.fade), FxColor.pick(portColor, color, ctx, sprite), 1.0);
@@ -170,7 +170,7 @@ public final class DropsLayer implements FxLayer {
                 dy[3] = -h * 0.5;
                 radius[4] = 0;
                 dy[4] = -h * 0.75;
-                FxMesh.lathe(vc, ctx.pose, x, y, z, radius, dy, 5, 5, col, glow ? LightTexture.FULL_BRIGHT : column[i].lightAt(y), size[i] * 37 % 1, t0[i], sprite);
+                FxMesh.lathe(vc, ctx.pose, x, y, z, radius, dy, 5, 5, col, glow ? LightCoordsUtil.FULL_BRIGHT : column[i].lightAt(y), size[i] * 37 % 1, t0[i], sprite);
             }
         }
     }

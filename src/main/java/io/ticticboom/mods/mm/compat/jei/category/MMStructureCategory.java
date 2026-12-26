@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.compat.jei.category;
 
+import org.joml.Vector2f;
+import org.joml.Matrix3x2fc;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.client.gui.util.GuiPos;
@@ -27,10 +29,10 @@ import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector2i;
@@ -57,7 +59,7 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
     private final MutableComponent title = Component.translatable("jei.mm.category.structure");
     private static final int LAYER_WIDGET_WIDTH = 80;
     private static final int LAYER_WIDGET_Y = RENDER_SIZE.y - 12;
-    private final Map<ResourceLocation, Integer> selectedLayers = new HashMap<>();
+    private final Map<Identifier, Integer> selectedLayers = new HashMap<>();
 
     public MMStructureCategory(final IGuiHelper helper) {
         this.helper = helper;
@@ -71,7 +73,7 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
     }
 
     @Override
-    public ResourceLocation getRegistryName(StructureModel recipe) {
+    public Identifier getRegistryName(StructureModel recipe) {
         return recipe.id();
     }
 
@@ -97,8 +99,8 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, StructureModel recipe, @NotNull IFocusGroup focuses) {
-        var catalysts = builder.addInvisibleIngredients(RecipeIngredientRole.CATALYST);
-        for (ResourceLocation id : recipe.controllerIds().getIds()) {
+        var catalysts = builder.addInvisibleIngredients(RecipeIngredientRole.CRAFTING_STATION);
+        for (Identifier id : recipe.controllerIds().getIds()) {
             Item controller = MMControllerRegistry.getControllerItem(id);
             if (controller != null) {
                 catalysts.addItemStack(controller.getDefaultInstance());
@@ -146,7 +148,7 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
             slot.addRichTooltipCallback((a, b) -> b.add(countedItemStack.getDetail()));
         }
 
-        builder.addInvisibleIngredients(RecipeIngredientRole.CATALYST)
+        builder.addInvisibleIngredients(RecipeIngredientRole.CRAFTING_STATION)
                 .addItemStack(MMRegisters.BLUEPRINT.get().getStructureInstance(recipe.id()));
             builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT)
                 .addItemStack(MMRegisters.BLUEPRINT.get().getStructureInstance(recipe.id()));
@@ -183,7 +185,7 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
     }
 
     @Override
-    public void draw(@NotNull StructureModel recipe, @NotNull IRecipeSlotsView recipeSlotsView, @NotNull GuiGraphics guiGraphics, double mouseX, double mouseY) {
+    public void draw(@NotNull StructureModel recipe, @NotNull IRecipeSlotsView recipeSlotsView, @NotNull GuiGraphicsExtractor guiGraphics, double mouseX, double mouseY) {
         background.draw(guiGraphics, 0, 0);
 
         renderStructure(recipe, guiGraphics, mouseX, mouseY);
@@ -215,20 +217,20 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
             int lineHeight = Minecraft.getInstance().font.lineHeight;
             int subY = nameY + lineHeight;
             float scale = 0.65f; // smaller text for the max-parallel line
-            guiGraphics.pose().pushPose();
+            guiGraphics.pose().pushMatrix();
             // translate to desired position then scale down
-            guiGraphics.pose().translate(5f, (float) subY, 0f);
-            guiGraphics.pose().scale(scale, scale, 1f);
+            guiGraphics.pose().translate(5f, (float) subY);
+            guiGraphics.pose().scale(scale, scale);
             int wrapWidth = (int) ((RENDER_SIZE.x - 5) / scale);
             TextRenderUtil.renderWordWrapLimit(guiGraphics, line, 0, 0, wrapWidth, 1, 0xFFFFFFFF);
-            guiGraphics.pose().popPose();
+            guiGraphics.pose().popMatrix();
         } else {
             TextRenderUtil.renderWordWrapLimit(guiGraphics, recipe.displayName(), 5, 5, RENDER_SIZE.x - 5, 2, 0xFFFFFFFF);
         }
         drawMissingPorts(recipe, guiGraphics);
     }
 
-    private void drawMissingPorts(StructureModel recipe, GuiGraphics guiGraphics) {
+    private void drawMissingPorts(StructureModel recipe, GuiGraphicsExtractor guiGraphics) {
         var missing = StructureProblems.missingPorts(recipe.id());
         if (missing.isEmpty()) {
             return;
@@ -239,18 +241,18 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
                 : 5 + lineHeight;
         String warn = Component.translatable("jei.mm.structure.missing_port", missing.get(0).toString()).getString();
         float scale = 0.65f;
-        guiGraphics.pose().pushPose();
-        guiGraphics.pose().translate(5f, (float) warnY, 0f);
-        guiGraphics.pose().scale(scale, scale, 1f);
+        guiGraphics.pose().pushMatrix();
+        guiGraphics.pose().translate(5f, (float) warnY);
+        guiGraphics.pose().scale(scale, scale);
         TextRenderUtil.renderWordWrapLimit(guiGraphics, warn, 0, 0, (int) ((RENDER_SIZE.x - 5) / scale), 2, 0xFFFF5555);
-        guiGraphics.pose().popPose();
+        guiGraphics.pose().popMatrix();
     }
 
-    private void renderStructure(StructureModel recipe, GuiGraphics guiGraphics, double mouseX, double mouseY) {
+    private void renderStructure(StructureModel recipe, GuiGraphicsExtractor guiGraphics, double mouseX, double mouseY) {
         var pos = getGuiPosition(guiGraphics.pose());
 
-        guiGraphics.pose().pushPose();
-        guiGraphics.pose().setIdentity();
+        guiGraphics.pose().pushMatrix();
+        guiGraphics.pose().identity();
 
         var renderer = recipe.getGuiRenderer();
         int layer = selectedLayers.getOrDefault(recipe.id(), -1);
@@ -259,16 +261,15 @@ public class MMStructureCategory implements IRecipeCategory<StructureModel> {
         renderer.setHoverBounds(null);
         renderer.render(guiGraphics, (int) mouseX, (int) mouseY, isOverView(mouseX, mouseY));
 
-        guiGraphics.pose().popPose();
+        guiGraphics.pose().popMatrix();
     }
 
     private static boolean isOverView(double mouseX, double mouseY) {
         return mouseX >= 1 && mouseX < 1 + RENDER_SIZE.x && mouseY >= 1 && mouseY < LAYER_WIDGET_Y;
     }
 
-    private Vector2i getGuiPosition(PoseStack poseStack) {
-        var transformedPosition = new Vector4f(0, 0, 0, 1);
-        transformedPosition.mul(poseStack.last().pose());
-        return new Vector2i((int) transformedPosition.x, (int) transformedPosition.y);
+    private Vector2i getGuiPosition(Matrix3x2fc pose) {
+        var origin = pose.transformPosition(new Vector2f());
+        return new Vector2i((int) origin.x, (int) origin.y);
     }
 }

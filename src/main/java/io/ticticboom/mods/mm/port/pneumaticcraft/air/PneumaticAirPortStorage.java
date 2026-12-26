@@ -118,7 +118,7 @@ public class PneumaticAirPortStorage implements IPortStorage {
     public void deserializeNBT(Tag nbt) {
         if (nbt instanceof IntTag intNbt) {
             this.addAir(-(int)this.getAir());
-            this.addAir(intNbt.getAsInt());
+            this.addAir(intNbt.intValue());
         } else {
             throw new IllegalArgumentException("Can not deserialize to an instance that isn't the default implementation");
         }

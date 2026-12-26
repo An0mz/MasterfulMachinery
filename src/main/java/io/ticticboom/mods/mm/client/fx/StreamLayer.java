@@ -2,9 +2,9 @@ package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public final class StreamLayer implements FxLayer {
@@ -15,7 +15,7 @@ public final class StreamLayer implements FxLayer {
 
     private final String from;
     private final String to;
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
@@ -286,7 +286,7 @@ public final class StreamLayer implements FxLayer {
                         vc = ctx.buffers.getBuffer(FxFluidSprite.renderType(true));
                     } else {
                         if (renderType == null) {
-                            renderType = RenderType.entityTranslucentCull(texture);
+                            renderType = FxRenderTypes.translucentCull(texture);
                         }
                         vc = ctx.buffers.getBuffer(renderType);
                     }
@@ -298,7 +298,7 @@ public final class StreamLayer implements FxLayer {
                     if (r0 < 0.004 && r1 < 0.004) {
                         continue;
                     }
-                    int light = glow ? LightTexture.FULL_BRIGHT : c.lightAt((track.py[k] + track.py[k + 1]) * 0.5);
+                    int light = glow ? LightCoordsUtil.FULL_BRIGHT : c.lightAt((track.py[k] + track.py[k + 1]) * 0.5);
                     float va = (float) track.pv[k];
                     float vb = (float) track.pv[k + 1];
                     if (sprite != null) {

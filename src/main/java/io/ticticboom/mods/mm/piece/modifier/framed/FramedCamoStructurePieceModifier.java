@@ -9,7 +9,7 @@ import io.ticticboom.mods.mm.structure.StructureModel;
 import io.ticticboom.mods.mm.util.StructurePieceUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
@@ -22,12 +22,12 @@ import java.util.List;
 
 public class FramedCamoStructurePieceModifier extends StructurePieceModifier {
 
-    private final ResourceLocation camoId;
-    private final @Nullable ResourceLocation camoTwoId;
+    private final Identifier camoId;
+    private final @Nullable Identifier camoTwoId;
     private final boolean required;
     private List<FramedCamo> camos;
 
-    public FramedCamoStructurePieceModifier(ResourceLocation camoId, @Nullable ResourceLocation camoTwoId, boolean required) {
+    public FramedCamoStructurePieceModifier(Identifier camoId, @Nullable Identifier camoTwoId, boolean required) {
         this.camoId = camoId;
         this.camoTwoId = camoTwoId;
         this.required = required;
@@ -51,9 +51,9 @@ public class FramedCamoStructurePieceModifier extends StructurePieceModifier {
     public List<FramedCamo> camos() {
         if (camos == null) {
             var resolved = new ArrayList<FramedCamo>();
-            resolved.add(new FramedCamo(BuiltInRegistries.BLOCK.get(camoId), false));
+            resolved.add(new FramedCamo(BuiltInRegistries.BLOCK.getValue(camoId), false));
             if (camoTwoId != null) {
-                resolved.add(new FramedCamo(BuiltInRegistries.BLOCK.get(camoTwoId), true));
+                resolved.add(new FramedCamo(BuiltInRegistries.BLOCK.getValue(camoTwoId), true));
             }
             camos = List.copyOf(resolved);
         }

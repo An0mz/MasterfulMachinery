@@ -23,7 +23,7 @@ import lombok.Setter;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,7 +43,7 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
     private final AstralLumenPortStorageModel model;
     private final INotifyChangeFunction changed;
     private final UUID uid = UUID.randomUUID();
-    private final Map<ResourceLocation, Integer> stored = new LinkedHashMap<>();
+    private final Map<Identifier, Integer> stored = new LinkedHashMap<>();
     private final LumenHandler handler = new LumenHandler();
 
     @Getter
@@ -70,11 +70,11 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
         return total;
     }
 
-    public int getStored(ResourceLocation lumen) {
+    public int getStored(Identifier lumen) {
         return stored.getOrDefault(lumen, 0);
     }
 
-    public Map<ResourceLocation, Integer> getStoredByLumen() {
+    public Map<Identifier, Integer> getStoredByLumen() {
         return stored;
     }
 
@@ -82,11 +82,11 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
         return handler;
     }
 
-    public boolean accepts(ResourceLocation lumen) {
+    public boolean accepts(Identifier lumen) {
         return model.filter().isEmpty() || model.filter().contains(lumen);
     }
 
-    public int receive(ResourceLocation lumen, int amount, boolean simulate) {
+    public int receive(Identifier lumen, int amount, boolean simulate) {
         if (!accepts(lumen)) {
             return 0;
         }
@@ -98,7 +98,7 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
         return accepted;
     }
 
-    public int extract(ResourceLocation lumen, int amount, boolean simulate) {
+    public int extract(Identifier lumen, int amount, boolean simulate) {
         int current = stored.getOrDefault(lumen, 0);
         int drained = Math.min(current, Math.abs(amount));
         if (!simulate && drained > 0) {
@@ -126,8 +126,8 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
         controllerSeen = gameTime;
     }
 
-    public List<ResourceLocation> wantedLumen(long gameTime) {
-        var wanted = new ArrayList<ResourceLocation>();
+    public List<Identifier> wantedLumen(long gameTime) {
+        var wanted = new ArrayList<Identifier>();
         if (demandRecipe != null && gameTime - demandTick <= DEMAND_TIMEOUT) {
             collectLumen(demandRecipe, wanted);
             return wanted;
@@ -145,7 +145,7 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
         return wanted;
     }
 
-    private void collectLumen(RecipeModel recipe, List<ResourceLocation> wanted) {
+    private void collectLumen(RecipeModel recipe, List<Identifier> wanted) {
         for (var entry : recipe.inputs().inputs()) {
             if (entry instanceof ConsumeRecipeIngredientEntry consume
                     && consume.getIngredient() instanceof AstralLumenPortIngredient lumen
@@ -224,11 +224,11 @@ public class AstralLumenPortStorage implements IPortStorage, IRecipeDemandListen
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         stored.clear();
-        var lumen = tag.getCompound("lumen");
-        for (String key : lumen.getAllKeys()) {
-            var id = ResourceLocation.tryParse(key);
-            if (id != null && lumen.getInt(key) > 0) {
-                stored.put(id, lumen.getInt(key));
+        var lumen = tag.getCompoundOrEmpty("lumen");
+        for (String key : lumen.keySet()) {
+            var id = Identifier.tryParse(key);
+            if (id != null && lumen.getIntOr(key, 0) > 0) {
+                stored.put(id, lumen.getIntOr(key, 0));
             }
         }
     }

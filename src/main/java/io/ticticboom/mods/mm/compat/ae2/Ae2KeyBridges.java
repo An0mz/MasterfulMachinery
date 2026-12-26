@@ -23,15 +23,6 @@ public final class Ae2KeyBridges {
             if (present("appflux")) {
                 found.add(new EnergyBridge());
             }
-            if (present("appmek", "mekanism")) {
-                found.add(new ChemicalBridge());
-            }
-            if (present("arseng", "ars_nouveau")) {
-                found.add(new SourceBridge());
-            }
-            if (present("appliedpneumatics", "pneumaticcraft")) {
-                found.add(new AirBridge());
-            }
             if (present("rep_ae2_bridge", "replication")) {
                 found.add(new MatterBridge());
             }

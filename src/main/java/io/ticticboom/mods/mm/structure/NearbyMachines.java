@@ -4,7 +4,7 @@ import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -42,7 +42,7 @@ public final class NearbyMachines {
         }
     }
 
-    public static int count(Level level, BlockPos center, ResourceLocation structureId, int radius) {
+    public static int count(Level level, BlockPos center, Identifier structureId, int radius) {
         var controllers = FORMED.get(level.dimension());
         if (controllers == null) {
             return 0;
@@ -71,7 +71,7 @@ public final class NearbyMachines {
     }
 
     public static final class Lookup {
-        private record Key(ResourceLocation structureId, int radius) {
+        private record Key(Identifier structureId, int radius) {
         }
 
         private final Level level;
@@ -84,7 +84,7 @@ public final class NearbyMachines {
             this.center = center;
         }
 
-        public int count(ResourceLocation structureId, int radius) {
+        public int count(Identifier structureId, int radius) {
             long now = level.getGameTime();
             if (now - refreshedAt >= REFRESH_TICKS || now < refreshedAt) {
                 counts.clear();

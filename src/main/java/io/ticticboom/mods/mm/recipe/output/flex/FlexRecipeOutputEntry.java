@@ -29,7 +29,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -64,7 +64,7 @@ public class FlexRecipeOutputEntry implements IRecipeOutputEntry {
     private final String scaleBy;
     private final String chanceRollKey;
 
-    private ResourceLocation recipeId;
+    private Identifier recipeId;
     private FlexRecipeIngredientEntry input;
 
     private final Map<Key, ItemStack> templateResults = new ConcurrentHashMap<>();
@@ -83,7 +83,7 @@ public class FlexRecipeOutputEntry implements IRecipeOutputEntry {
         this.chanceRollKey = "f" + AmountRange.nextRollKey();
     }
 
-    public void bind(ResourceLocation recipeId, FlexRecipeIngredientEntry input) {
+    public void bind(Identifier recipeId, FlexRecipeIngredientEntry input) {
         this.recipeId = recipeId;
         this.input = input;
     }

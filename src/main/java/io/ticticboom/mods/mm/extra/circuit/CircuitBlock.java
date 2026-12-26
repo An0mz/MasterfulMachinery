@@ -15,7 +15,7 @@ public class CircuitBlock extends Block implements IExtraBlock {
     private final RegistryGroupHolder groupHolder;
 
     public CircuitBlock(ExtraBlockModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
     }
@@ -27,8 +27,7 @@ public class CircuitBlock extends Block implements IExtraBlock {
 
     @Override
     public void generateModel(MMBlockstateProvider provider) {
-        var mdl = provider.connectedBlock(groupHolder.getBlock().getId(), Ref.Textures.CIRCUIT_OVERLAY);
-        provider.simpleBlock(groupHolder.getBlock().get(), mdl);
+        provider.connectedBlock(this, Ref.Textures.CIRCUIT_OVERLAY);
     }
 
     /**

@@ -1,5 +1,8 @@
 package io.ticticboom.mods.mm.client.tool;
 
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import io.ticticboom.mods.mm.client.util.NineSliceUtil;
 import io.ticticboom.mods.mm.config.MMConfig;
 import io.ticticboom.mods.mm.Ref;
@@ -13,7 +16,7 @@ import io.ticticboom.mods.mm.client.structure.GuiStructureRenderer;
 import io.ticticboom.mods.mm.client.util.CountFormat;
 import io.ticticboom.mods.mm.client.util.TextRenderUtil;
 import io.ticticboom.mods.mm.config.MMConfigSetup;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import io.ticticboom.mods.mm.net.packet.ToolSettingsPkt;
 import io.ticticboom.mods.mm.net.packet.StructureCategoryEditPkt;
 import io.ticticboom.mods.mm.networklink.NetworkLink;
@@ -31,7 +34,7 @@ import io.ticticboom.mods.mm.structure.layout.StructureLayout;
 import io.ticticboom.mods.mm.structure.layout.StructureLayoutPiece;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
@@ -40,7 +43,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -70,10 +73,10 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
     private static final int GAP = 4;
     private static final int GREY = 0xFFC6C6C6;
     private static final int PANEL = 0xFF1C1C1C;
-    private static final int TITLE = 0x404040;
-    private static final int TEXT = 0xE0E0E0;
-    private static final int LABEL = 0x9A9A9A;
-    private static final int ADJUSTED = 0xFFD84D;
+    private static final int TITLE = 0xFF404040;
+    private static final int TEXT = 0xFFE0E0E0;
+    private static final int LABEL = 0xFF9A9A9A;
+    private static final int ADJUSTED = 0xFFFFD84D;
 
     private static final int SLOT = 18;
     private static final int COLUMNS = 9;
@@ -96,7 +99,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
     private enum Tab {
         STRUCTURES("structures"), MATERIALS("materials"), SETTINGS("settings"), CONFIG("config"), ADMIN("admin");
 
-        final ResourceLocation icon;
+        final Identifier icon;
 
         Tab(String iconName) {
             this.icon = Ref.id("textures/gui/tool_tabs/" + iconName + ".png");
@@ -163,7 +166,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         for (BuildableStructure structure : BuildableStructureRegistry.CLIENT.all()) {
             entries.add(GalleryList.Entry.of(structure));
         }
-        ResourceLocation selectedId = selected != null ? selected.id() : selectedBuilder != null ? selectedBuilder.id() : null;
+        Identifier selectedId = selected != null ? selected.id() : selectedBuilder != null ? selectedBuilder.id() : null;
         this.gallery = new GalleryList(font, entries, selectedId, selectedBuilder != null, this::select, this::openCategoryPopup);
         this.materials = new ToolMaterialsTab(font, menu, prefs, false);
         this.compactMaterials = new ToolMaterialsTab(font, menu, prefs, true);
@@ -281,33 +284,33 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         layer = -1;
         renderer().resetTransforms();
         playClick();
-        PacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SELECT_STRUCTURE, entry.id().toString(),
+        ClientPacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SELECT_STRUCTURE, entry.id().toString(),
                 entry.builder() ? ToolSettingsPkt.BUILDER_STRUCTURE : 0));
     }
 
     private void setTier(String key, int tier) {
         playClick();
-        PacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_TIER, key, tier));
+        ClientPacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_TIER, key, tier));
     }
 
     private void toggleUseMe(boolean value) {
         playClick();
-        PacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_USE_ME, "", value ? 1 : 0));
+        ClientPacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_USE_ME, "", value ? 1 : 0));
     }
 
     private void toggleAutoCraft(boolean value) {
         playClick();
-        PacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_AUTOCRAFT, "", value ? 1 : 0));
+        ClientPacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_AUTOCRAFT, "", value ? 1 : 0));
     }
 
     private void toggleInstantBuild(boolean value) {
         playClick();
-        PacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_INSTANT_BUILD, "", value ? 1 : 0));
+        ClientPacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.SET_INSTANT_BUILD, "", value ? 1 : 0));
     }
 
     private void forgetNetwork() {
         playClick();
-        PacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.FORGET_NETWORK, "", 0));
+        ClientPacketDistributor.sendToServer(new ToolSettingsPkt(ToolSettingsPkt.Action.FORGET_NETWORK, "", 0));
     }
 
     private void playClick() {
@@ -349,7 +352,8 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
     }
 
     @Override
-    protected void renderBg(@NotNull GuiGraphics gfx, float partialTick, int mouseX, int mouseY) {
+    public void extractBackground(@NotNull GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(gfx, mouseX, mouseY, partialTick);
         if (tab == Tab.ADMIN && !canManageCategories()) switchTab(Tab.STRUCTURES);
         int x = this.leftPos;
         int y = this.topPos;
@@ -382,23 +386,23 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         drawMeStatus(gfx);
 
         for (int i = 0; i < MultiblockToolMenu.STORE_SLOTS; i++) {
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, x + INSET + (i % COLUMNS) * SLOT, y + storeTop + (i / COLUMNS) * SLOT, 0, 26, SLOT, SLOT);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + INSET + (i % COLUMNS) * SLOT, y + storeTop + (i / COLUMNS) * SLOT, 0, 26, SLOT, SLOT, 256, 256);
         }
         drawEnergy(gfx);
-        gfx.blit(texture, x + inventoryX, y + inventoryY, 6, 139, GRID_WIDTH, INVENTORY_HEIGHT);
+        gfx.blit(RenderPipelines.GUI_TEXTURED, texture, x + inventoryX, y + inventoryY, 6, 139, GRID_WIDTH, INVENTORY_HEIGHT, 256, 256);
         if (menu.slots.size() > MultiblockToolMenu.STORE_SLOTS + 36) {
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, x + offhandX(), y + inventoryY + 58, 0, 26, SLOT, SLOT);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + offhandX(), y + inventoryY + 58, 0, 26, SLOT, SLOT, 256, 256);
         }
         if (tab == Tab.STRUCTURES && categoryPopupTarget != null) drawCategoryPopup(gfx, mouseX, mouseY);
     }
 
-    private static void drawPanel(GuiGraphics gfx, int x, int y, int width, int height) {
+    private static void drawPanel(GuiGraphicsExtractor gfx, int x, int y, int width, int height) {
         NineSliceUtil.blitNineSliced(gfx, Ref.UiTextures.GUI_LARGE, x, y, width, height, 2, 2, 2, 2, 162, 121, 6, 6, 256, 256);
         gfx.fill(x + 2, y + 2, x + width - 2, y + height - 2, PANEL);
     }
 
     private boolean canManageCategories() {
-        return this.minecraft != null && this.minecraft.player != null && this.minecraft.player.hasPermissions(2);
+        return this.minecraft != null && this.minecraft.player != null && this.minecraft.player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
     @Nullable
@@ -417,7 +421,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
     private int helperX() { return adminX() + adminWidth() - helperWidth(); }
     private int categoryWidth() { return adminWidth() - helperWidth() - 8; }
 
-    private void drawCategoryAdmin(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawCategoryAdmin(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         drawHelperAdmin(gfx, mouseX, mouseY);
         gfx.fill(helperX() - 5, topPos + TOP + 3, helperX() - 4, adminListBottom(), 0xFF3A3A3A);
         int x = adminX();
@@ -477,7 +481,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
                 && mouseY >= categoryPopupY && mouseY < categoryPopupY + popupHeight();
     }
 
-    private void drawCategoryPopup(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawCategoryPopup(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         List<String> categories = adminCategories();
         int visible = Math.min(8, categories.size());
         int x = categoryPopupX;
@@ -503,7 +507,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         }
     }
 
-    private void drawAdminButton(GuiGraphics gfx, int x, int y, int width, String key, int mouseX, int mouseY) {
+    private void drawAdminButton(GuiGraphicsExtractor gfx, int x, int y, int width, String key, int mouseX, int mouseY) {
         boolean hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + 12;
         NineSliceUtil.blitNineSliced(gfx, hovered ? Ref.UiTextures.BUTTON_PRESSED : Ref.UiTextures.BUTTON_ACTIVE,
                 x, y, width, 12, 2, 2, 2, 2, 16, 16, 0, 0, 16, 16);
@@ -524,7 +528,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
 
     private int helperButtonsX() { return helperX() + helperWidth() - 100; }
 
-    private void drawHelperAdmin(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawHelperAdmin(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         int x = helperX();
         int width = helperWidth();
         drawClipped(gfx, Component.translatable("gui.mm.tool.admin.helpers.title"), x, topPos + TOP + 4, width, TEXT);
@@ -544,7 +548,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         int bx = helperButtonsX();
         drawSmallButton(gfx, bx, y, 12, Component.literal("-"), mouseX, mouseY);
         int textWidth = this.font.width(max);
-        gfx.drawString(this.font, max, bx + 12 + (34 - textWidth) / 2, y + 2, TEXT, false);
+        gfx.text(this.font, max, bx + 12 + (34 - textWidth) / 2, y + 2, TEXT, false);
         drawSmallButton(gfx, bx + 46, y, 12, Component.literal("+"), mouseX, mouseY);
         drawSmallButton(gfx, bx + 62, y, 38, Component.translatable("gui.mm.tool.admin.helpers.reset"), mouseX, mouseY);
 
@@ -568,7 +572,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         gfx.disableScissor();
     }
 
-    private void drawSmallButton(GuiGraphics gfx, int x, int y, int width, Component text, int mouseX, int mouseY) {
+    private void drawSmallButton(GuiGraphicsExtractor gfx, int x, int y, int width, Component text, int mouseX, int mouseY) {
         boolean hovered = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + 12;
         NineSliceUtil.blitNineSliced(gfx, hovered ? Ref.UiTextures.BUTTON_PRESSED : Ref.UiTextures.BUTTON_ACTIVE,
                 x, y, width, 12, 2, 2, 2, 2, 16, 16, 0, 0, 16, 16);
@@ -608,7 +612,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
 
     private void sendHelperEdit(HelperSlotOverrides.Action action, char key, int value) {
         if (selected == null) return;
-        PacketDistributor.sendToServer(new HelperSlotEditPkt(action, selected.id(), key, value));
+        ClientPacketDistributor.sendToServer(new HelperSlotEditPkt(action, selected.id(), key, value));
         playClick();
     }
 
@@ -620,18 +624,18 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         if (mouseY >= adminButtonY() && mouseY < adminButtonY() + 12) {
             String name = categoryNameBox.getValue().strip();
             if (mouseX >= x + width - 146 && mouseX < x + width - 104) {
-                PacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.CREATE, "", name));
+                ClientPacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.CREATE, "", name));
                 return true;
             }
             if (mouseX >= x + width - 100 && mouseX < x + width - 46) {
                 if (!adminSelectedCategory.equals(StructureCategories.DEFAULT)) {
-                    PacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.RENAME, adminSelectedCategory, name));
+                    ClientPacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.RENAME, adminSelectedCategory, name));
                 }
                 return true;
             }
             if (mouseX >= x + width - 42 && mouseX < x + width) {
                 if (!adminSelectedCategory.equals(StructureCategories.DEFAULT)) {
-                    PacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.DELETE, adminSelectedCategory, ""));
+                    ClientPacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.DELETE, adminSelectedCategory, ""));
                 }
                 return true;
             }
@@ -643,7 +647,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
             adminSelectedCategory = categories.get(index);
             categoryNameBox.setValue(adminSelectedCategory.equals(StructureCategories.DEFAULT) ? "" : adminSelectedCategory);
             String key = selectedStructureKey();
-            if (key != null) PacketDistributor.sendToServer(new StructureCategoryEditPkt(
+            if (key != null) ClientPacketDistributor.sendToServer(new StructureCategoryEditPkt(
                     StructureCategories.Action.ASSIGN, key, adminSelectedCategory));
             return true;
         }
@@ -663,15 +667,14 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         return true;
     }
 
-    private void drawTabs(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawTabs(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         for (Tab each : Tab.values()) {
             if (each == Tab.ADMIN && !canManageCategories()) continue;
             Rect2i area = tabArea(each);
             boolean active = each == tab;
             var texture = active || area.contains(mouseX, mouseY) ? Ref.UiTextures.BUTTON_PRESSED : Ref.UiTextures.BUTTON_ACTIVE;
             NineSliceUtil.blitNineSliced(gfx, texture, area.getX(), area.getY(), area.getWidth(), area.getHeight(), 2, 2, 2, 2, 16, 16, 0, 0, 16, 16);
-            gfx.blit(each.icon, area.getX() + area.getWidth() - TAB + 3, area.getY() + 3,
-                    0, 0, 16, 16, 16, 16);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, each.icon, area.getX() + area.getWidth() - TAB + 3, area.getY() + 3, 0, 0, 16, 16, 16, 16);
         }
     }
 
@@ -748,26 +751,26 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
                 && !isOnLayerBar(mouseX, mouseY);
     }
 
-    private void drawPreview(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawPreview(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         GuiPos view = viewport();
         GuiStructureRenderer renderer = renderer();
         if (renderer == null) {
             Component hint = Component.translatable("gui.mm.tool.preview.none");
             int width = this.font.width(hint);
-            gfx.drawString(this.font, hint, view.x() + (view.w() - width) / 2, view.y() + view.h() / 2 - 4, LABEL, false);
+            gfx.text(this.font, hint, view.x() + (view.w() - width) / 2, view.y() + view.h() / 2 - 4, LABEL, false);
             return;
         }
-        gfx.pose().pushPose();
-        gfx.pose().setIdentity();
+        gfx.pose().pushMatrix();
+        gfx.pose().identity();
         renderer.setViewport(view);
         renderer.init();
         renderer.setYSlice(layer >= 0, renderer.getMinBound().y() + layer);
         renderer.render(gfx, mouseX, mouseY, isOnView(mouseX, mouseY));
-        gfx.pose().popPose();
+        gfx.pose().popMatrix();
         drawLayerBar(gfx, mouseX, mouseY);
     }
 
-    private void drawLayerBar(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawLayerBar(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         int count = layerCount();
         if (count < 2) {
             return;
@@ -778,11 +781,11 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         int width = view.w();
         gfx.fill(x, y, x + width, y + LAYER_HEIGHT, 0x80000000);
         boolean hovered = isOnLayerBar(mouseX, mouseY);
-        gfx.drawString(this.font, "<", x + 2, y + 2, hovered && mouseX < x + LAYER_ARROW ? 0xFFFFFF55 : 0xFFA0A0A0, false);
-        gfx.drawString(this.font, ">", x + width - LAYER_ARROW + 2, y + 2, hovered && mouseX >= x + width - LAYER_ARROW ? 0xFFFFFF55 : 0xFFA0A0A0, false);
+        gfx.text(this.font, "<", x + 2, y + 2, hovered && mouseX < x + LAYER_ARROW ? 0xFFFFFF55 : 0xFFA0A0A0, false);
+        gfx.text(this.font, ">", x + width - LAYER_ARROW + 2, y + 2, hovered && mouseX >= x + width - LAYER_ARROW ? 0xFFFFFF55 : 0xFFA0A0A0, false);
         Component label = layer < 0 ? Component.translatable("jei.mm.structure.layer.all") : Component.translatable("jei.mm.structure.layer", layer + 1, count);
         String text = this.font.plainSubstrByWidth(label.getString(), width - 2 * LAYER_ARROW);
-        gfx.drawString(this.font, text, x + (width - this.font.width(text)) / 2, y + 2, 0xFFFFFFFF, false);
+        gfx.text(this.font, text, x + (width - this.font.width(text)) / 2, y + 2, 0xFFFFFFFF, false);
     }
 
     private void stepLayer(int direction) {
@@ -791,7 +794,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         playClick();
     }
 
-    private void drawInfo(GuiGraphics gfx) {
+    private void drawInfo(GuiGraphicsExtractor gfx) {
         int x = this.leftPos + previewX + 4;
         int y = this.topPos + infoY + 3;
         int width = previewWidth - 8;
@@ -879,7 +882,7 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         return new ToolEnergy(tool(), MMConfig.TOOL_ENERGY_CAPACITY).getEnergyStored();
     }
 
-    private void drawEnergy(GuiGraphics gfx) {
+    private void drawEnergy(GuiGraphicsExtractor gfx) {
         int x = this.leftPos + feX;
         int y = this.topPos + storeTop;
         gfx.fill(x, y, x + FE_WIDTH, y + STORE_HEIGHT, 0xFF373737);
@@ -905,14 +908,14 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
     private Component meStatus() {
         var network = ToolData.network(tool());
         return network == null ? Component.translatable("gui.mm.tool.me.not_bound")
-                : Component.translatable("gui.mm.tool.me.bound", network.pos().toShortString(), network.dimension().location().getPath());
+                : Component.translatable("gui.mm.tool.me.bound", network.pos().toShortString(), network.dimension().identifier().getPath());
     }
 
     private int meStatusTop() {
         return inventoryY - ME_GAP - ME_HEIGHT;
     }
 
-    private void drawMeStatus(GuiGraphics gfx) {
+    private void drawMeStatus(GuiGraphicsExtractor gfx) {
         if (!NetworkLink.AVAILABLE) {
             return;
         }
@@ -930,31 +933,30 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
         return mouseX >= x && mouseX < x + GRID_WIDTH && mouseY >= y && mouseY < y + ME_HEIGHT;
     }
 
-    private void drawClipped(GuiGraphics gfx, Component text, int x, int y, int maxWidth, int color) {
+    private void drawClipped(GuiGraphicsExtractor gfx, Component text, int x, int y, int maxWidth, int color) {
         TextRenderUtil.drawClipped(gfx, this.font, text, x, y, maxWidth, color);
     }
 
     @Override
-    protected void renderLabels(@NotNull GuiGraphics gfx, int mouseX, int mouseY) {
+    protected void extractLabels(@NotNull GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         drawClipped(gfx, this.title, INSET, 6, imageWidth - 2 * INSET, TITLE);
     }
 
     @Override
-    protected void renderSlot(@NotNull GuiGraphics gfx, @NotNull Slot slot) {
+    protected void extractSlot(@NotNull GuiGraphicsExtractor gfx, @NotNull Slot slot, int mouseX, int mouseY) {
         ItemStack stack = slot.getItem();
         if (!(slot instanceof ToolSlot) || stack.getCount() < 100) {
-            super.renderSlot(gfx, slot);
+            super.extractSlot(gfx, slot, mouseX, mouseY);
             return;
         }
-        gfx.renderItem(stack, slot.x, slot.y, slot.x + slot.y * this.imageWidth);
-        gfx.renderItemDecorations(this.font, stack, slot.x, slot.y, "");
+        gfx.item(stack, slot.x, slot.y, slot.x + slot.y * this.imageWidth);
+        gfx.itemDecorations(this.font, stack, slot.x, slot.y, "");
         CountFormat.drawSlotCount(gfx, slot.x - 1, slot.y - 1, stack.getCount());
     }
 
     @Override
-    public void render(@NotNull GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        super.render(gfx, mouseX, mouseY, partialTick);
-        renderTooltip(gfx, mouseX, mouseY);
+    public void extractRenderState(@NotNull GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(gfx, mouseX, mouseY, partialTick);
         if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
             return;
         }
@@ -996,19 +998,19 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
             }
         }
         if (tooltip != null) {
-            gfx.renderComponentTooltip(this.font, tooltip, mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
         }
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (categoryPopupTarget != null) {
-            if (button == 0 && isOnCategoryPopup(mouseX, mouseY)
-                    && mouseY >= categoryPopupY + 3 && mouseY < categoryPopupY + popupHeight() - 3) {
-                int index = categoryPopupScroll + ((int) mouseY - categoryPopupY - 3) / 12;
+            if (event.button() == 0 && isOnCategoryPopup(event.x(), event.y())
+                    && event.y() >= categoryPopupY + 3 && event.y() < categoryPopupY + popupHeight() - 3) {
+                int index = categoryPopupScroll + ((int) event.y() - categoryPopupY - 3) / 12;
                 List<String> categories = adminCategories();
                 if (index >= 0 && index < categories.size()) {
-                    PacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.ASSIGN,
+                    ClientPacketDistributor.sendToServer(new StructureCategoryEditPkt(StructureCategories.Action.ASSIGN,
                             StructureCategories.key(categoryPopupTarget.id(), categoryPopupTarget.builder()), categories.get(index)));
                     playClick();
                 }
@@ -1016,44 +1018,44 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
             categoryPopupTarget = null;
             return true;
         }
-        if (!search.isMouseOver(mouseX, mouseY)) {
+        if (!search.isMouseOver(event.x(), event.y())) {
             unfocusSearch();
         }
-        Tab clickedTab = tabAt(mouseX, mouseY);
+        Tab clickedTab = tabAt(event.x(), event.y());
         if (clickedTab != null) {
             switchTab(clickedTab);
             return true;
         }
         if (tab == Tab.SETTINGS) {
-            if (settings.mouseClicked(mouseX, mouseY, button)) {
+            if (settings.mouseClicked(event.x(), event.y(), event.button())) {
                 return true;
             }
         } else if (tab == Tab.ADMIN) {
-            if (categoryNameBox.isMouseOver(mouseX, mouseY)) return super.mouseClicked(mouseX, mouseY, button);
+            if (categoryNameBox.isMouseOver(event.x(), event.y())) return super.mouseClicked(event, doubleClick);
             unfocusCategoryName();
-            if (adminMouseClicked(mouseX, mouseY, button)) return true;
+            if (adminMouseClicked(event.x(), event.y(), event.button())) return true;
         } else if (tab == Tab.STRUCTURES) {
-            if (button == 0 && isOnLayerBar(mouseX, mouseY)) {
+            if (event.button() == 0 && isOnLayerBar(event.x(), event.y())) {
                 GuiPos view = viewport();
-                if (mouseX < view.x() + LAYER_ARROW) {
+                if (event.x() < view.x() + LAYER_ARROW) {
                     stepLayer(-1);
-                } else if (mouseX >= view.x() + view.w() - LAYER_ARROW) {
+                } else if (event.x() >= view.x() + view.w() - LAYER_ARROW) {
                     stepLayer(1);
                 }
                 return true;
             }
-            lastClickX = (int) mouseX;
-            lastClickY = (int) mouseY;
-            if (gallery.mouseClicked(mouseX, mouseY, button)) {
+            lastClickX = (int) event.x();
+            lastClickY = (int) event.y();
+            if (gallery.mouseClicked(event.x(), event.y(), event.button())) {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeft, int guiTop, int mouseButton) {
-        return super.hasClickedOutside(mouseX, mouseY, guiLeft, guiTop, mouseButton) && tabAt(mouseX, mouseY) == null;
+    protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeft, int guiTop) {
+        return super.hasClickedOutside(mouseX, mouseY, guiLeft, guiTop) && tabAt(mouseX, mouseY) == null;
     }
 
     @Override
@@ -1093,35 +1095,35 @@ public class MultiblockToolScreen extends AbstractContainerScreen<MultiblockTool
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (tab == Tab.STRUCTURES && gallery.mouseDragged(mouseX, mouseY, button)) return true;
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (tab == Tab.STRUCTURES && gallery.mouseDragged(event.x(), event.y(), event.button())) return true;
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (gallery.mouseReleased(button)) return true;
-        return super.mouseReleased(mouseX, mouseY, button);
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (gallery.mouseReleased(event.button())) return true;
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (categoryNameBox.visible && categoryNameBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 unfocusCategoryName();
                 return true;
             }
-            categoryNameBox.keyPressed(keyCode, scanCode, modifiers);
+            categoryNameBox.keyPressed(event);
             return true;
         }
         if (search.visible && search.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 unfocusSearch();
                 return true;
             }
-            search.keyPressed(keyCode, scanCode, modifiers);
+            search.keyPressed(event);
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 }

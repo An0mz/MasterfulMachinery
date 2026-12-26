@@ -2,10 +2,10 @@ package io.ticticboom.mods.mm.compat.jei.ingredient.emc;
 
 import io.ticticboom.mods.mm.util.NumberText;
 import mezz.jei.api.ingredients.IIngredientRenderer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import org.jetbrains.annotations.NotNull;
@@ -14,16 +14,16 @@ import java.util.List;
 
 public class EmcIngredientRenderer implements IIngredientRenderer<EmcStack> {
 
-    private static final ResourceLocation ICON = ResourceLocation.fromNamespaceAndPath("projecte", "klein_star_ein");
+    private static final Identifier ICON = Identifier.fromNamespaceAndPath("projecte", "klein_star_ein");
 
     private ItemStack icon;
 
     @Override
-    public void render(GuiGraphics guiGraphics, @NotNull EmcStack stack) {
+    public void render(GuiGraphicsExtractor guiGraphics, @NotNull EmcStack stack) {
         if (icon == null) {
-            icon = BuiltInRegistries.ITEM.get(ICON).getDefaultInstance();
+            icon = BuiltInRegistries.ITEM.getValue(ICON).getDefaultInstance();
         }
-        guiGraphics.renderFakeItem(icon, 0, 0);
+        guiGraphics.fakeItem(icon, 0, 0);
     }
 
     @SuppressWarnings("removal")

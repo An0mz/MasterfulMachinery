@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.nuclear.radiation.register;
 
+import net.minecraft.server.level.ServerLevel;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -22,14 +24,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class NuclearRadiationPortBlock extends Block implements EntityBlock, IPortBlock {
+public class NuclearRadiationPortBlock extends Block implements EntityBlock, IPortBlock, RemovalAwareBlock {
 
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public NuclearRadiationPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -68,8 +70,8 @@ public class NuclearRadiationPortBlock extends Block implements EntityBlock, IPo
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof NuclearRadiationPortBlockEntity port) {
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof NuclearRadiationPortBlockEntity port) {
             var items = port.getRadiationStorage().getItems();
             for (int i = 0; i < items.getSlots(); i++) {
                 var stack = items.getStackInSlot(i);
@@ -78,7 +80,6 @@ public class NuclearRadiationPortBlock extends Block implements EntityBlock, IPo
                 }
             }
         }
-        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Override

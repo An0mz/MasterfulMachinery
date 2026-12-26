@@ -3,7 +3,7 @@ package io.ticticboom.mods.mm.client.fx;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.ticticboom.mods.mm.Ref;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,24 +13,24 @@ import java.util.Map;
 
 public final class FxManager {
     private static final String FOLDER = "mm_fx";
-    private static Map<ResourceLocation, FxDefinition> definitions = Map.of();
-    private static Map<ResourceLocation, JsonObject> sources = Map.of();
+    private static Map<Identifier, FxDefinition> definitions = Map.of();
+    private static Map<Identifier, JsonObject> sources = Map.of();
     private static int generation;
 
     private FxManager() {
     }
 
     @Nullable
-    public static FxDefinition get(ResourceLocation id) {
+    public static FxDefinition get(Identifier id) {
         return definitions.get(id);
     }
 
     @Nullable
-    public static JsonObject source(ResourceLocation id) {
+    public static JsonObject source(Identifier id) {
         return sources.get(id);
     }
 
-    public static void preview(ResourceLocation id, JsonObject json) {
+    public static void preview(Identifier id, JsonObject json) {
         FxDefinition definition = FxDefinition.parse(id, json);
         var next = new HashMap<>(definitions);
         next.put(id, definition);
@@ -46,12 +46,12 @@ public final class FxManager {
     }
 
     public static void reload(ResourceManager resources) {
-        var loaded = new HashMap<ResourceLocation, FxDefinition>();
-        var loadedSources = new HashMap<ResourceLocation, JsonObject>();
+        var loaded = new HashMap<Identifier, FxDefinition>();
+        var loadedSources = new HashMap<Identifier, JsonObject>();
         for (var entry : resources.listResources(FOLDER, path -> path.getPath().endsWith(".json")).entrySet()) {
-            ResourceLocation file = entry.getKey();
+            Identifier file = entry.getKey();
             String path = file.getPath();
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(), path.substring(FOLDER.length() + 1, path.length() - 5));
+            Identifier id = Identifier.fromNamespaceAndPath(file.getNamespace(), path.substring(FOLDER.length() + 1, path.length() - 5));
             try (Reader reader = entry.getValue().openAsReader()) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
                 loaded.put(id, FxDefinition.parse(id, json));

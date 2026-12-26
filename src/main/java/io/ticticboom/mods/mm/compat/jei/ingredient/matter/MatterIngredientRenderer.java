@@ -1,11 +1,12 @@
 package io.ticticboom.mods.mm.compat.jei.ingredient.matter;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import io.ticticboom.mods.mm.client.FluidSprites;
+import net.minecraft.client.renderer.RenderPipelines;
 import mezz.jei.api.ingredients.IIngredientRenderer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.TooltipFlag;
 import org.jetbrains.annotations.NotNull;
@@ -17,29 +18,25 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class MatterIngredientRenderer implements IIngredientRenderer<MatterIngredient> {
-    private static final ResourceLocation MATTER_SPRITE = ResourceLocation.fromNamespaceAndPath("replication", "block/matter");
-    private static final Map<ResourceLocation, Optional<ResourceLocation>> ICONS = new ConcurrentHashMap<>();
+    private static final Identifier MATTER_SPRITE = Identifier.fromNamespaceAndPath("replication", "block/matter");
+    private static final Map<Identifier, Optional<Identifier>> ICONS = new ConcurrentHashMap<>();
 
     @Override
-    public void render(GuiGraphics gfx, @NotNull MatterIngredient ingredient) {
-        int color = ingredient.color();
+    public void render(GuiGraphicsExtractor gfx, @NotNull MatterIngredient ingredient) {
+        int color = 0xFF000000 | ingredient.color();
         gfx.fill(0, 0, 16, 16, 0xFF1B1B1B);
-        RenderSystem.enableBlend();
-        RenderSystem.setShaderColor(((color >> 16) & 0xFF) / 255f, ((color >> 8) & 0xFF) / 255f, (color & 0xFF) / 255f, 1f);
         var icon = icon(ingredient.matter());
         if (icon.isPresent()) {
-            gfx.blit(icon.get(), 0, 0, 0, 0, 16, 16, 16, 16);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, icon.get(), 0, 0, 0, 0, 16, 16, 16, 16, color);
         } else {
-            var sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MATTER_SPRITE);
-            gfx.blit(1, 1, 0, 14, 14, sprite);
+            var sprite = FluidSprites.block(MATTER_SPRITE);
+            gfx.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, 1, 1, 14, 14, color);
         }
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        RenderSystem.disableBlend();
     }
 
-    private static Optional<ResourceLocation> icon(ResourceLocation matter) {
+    private static Optional<Identifier> icon(Identifier matter) {
         return ICONS.computeIfAbsent(matter, id -> {
-            var texture = ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/gui/mattertypes/" + id.getPath() + ".png");
+            var texture = Identifier.fromNamespaceAndPath(id.getNamespace(), "textures/gui/mattertypes/" + id.getPath() + ".png");
             return Minecraft.getInstance().getResourceManager().getResource(texture).map(resource -> texture);
         });
     }

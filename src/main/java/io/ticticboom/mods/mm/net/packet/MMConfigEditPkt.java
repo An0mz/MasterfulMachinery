@@ -28,7 +28,7 @@ public record MMConfigEditPkt(String key, String value) implements CustomPacketP
     public static void handle(MMConfigEditPkt packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null;
-            if (player == null || !player.hasPermissions(2)) return;
+            if (player == null || !player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) return;
             MMConfigOptions.Option option = MMConfigOptions.server(packet.key);
             if (option == null || !option.set(packet.value)) return;
             MMConfig.bake();

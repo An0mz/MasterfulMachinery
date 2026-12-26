@@ -7,7 +7,7 @@ import io.ticticboom.mods.mm.recipe.RecipeBlockReason;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IBlockComponentProvider;
 import snownee.jade.api.IServerDataProvider;
@@ -16,8 +16,8 @@ import snownee.jade.api.config.IPluginConfig;
 
 import java.util.Locale;
 
-public class ControllerDataProvider implements IServerDataProvider<BlockAccessor>, IBlockComponentProvider {
-    public static final ResourceLocation UID = Ref.id("controller_progress");
+public class ControllerDataProvider implements IServerDataProvider<BlockAccessor> {
+    public static final Identifier UID = Ref.id("controller_progress");
     private static final String STATUS_KEY = "Status";
     private static final String PROGRESS_KEY = "Progress";
     private static final String RUNNING_KEY = "Running";
@@ -52,38 +52,8 @@ public class ControllerDataProvider implements IServerDataProvider<BlockAccessor
     }
 
     @Override
-    public ResourceLocation getUid() {
+    public Identifier getUid() {
         return UID;
-    }
-
-    @Override
-    public void appendTooltip(ITooltip tooltip, BlockAccessor blockAccessor, IPluginConfig iPluginConfig) {
-        CompoundTag data = blockAccessor.getServerData();
-        if (!data.contains(STATUS_KEY)) {
-            return;
-        }
-        String status = data.getString(STATUS_KEY);
-        tooltip.add(Component.translatable("gui.mm.controller.status." + status).withStyle(statusColor(status)));
-        RecipeBlockReason blocked = data.contains(BLOCKED_KEY) ? RecipeBlockReason.load(data.getCompound(BLOCKED_KEY)) : null;
-        if (blocked != null) {
-            tooltip.add(BlockReasonText.title(blocked).copy().withStyle(ChatFormatting.GOLD)
-                    .append(Component.literal(": ").withStyle(ChatFormatting.GOLD))
-                    .append(BlockReasonText.detail(blocked).copy().withStyle(ChatFormatting.GRAY)));
-        }
-        if (data.contains(PROGRESS_KEY)) {
-            tooltip.add(Component.translatable("jade.mm.controller.progress", String.format("%.0f%%", data.getFloat(PROGRESS_KEY))));
-        }
-        if (data.contains(LIMIT_KEY)) {
-            tooltip.add(Component.translatable("jade.mm.controller.parallel", data.getInt(RUNNING_KEY), data.getInt(LIMIT_KEY)));
-        }
-        String redstone = data.getString(REDSTONE_KEY);
-        if (!redstone.isEmpty() && !"ignored".equals(redstone)) {
-            tooltip.add(Component.translatable("jade.mm.controller.redstone",
-                    Component.translatable("gui.mm.controller.redstone." + redstone)));
-        }
-        if (data.contains(OWNER_KEY)) {
-            tooltip.add(Component.translatable("jade.mm.controller.owner", data.getString(OWNER_KEY)).withStyle(ChatFormatting.AQUA));
-        }
     }
 
     static ChatFormatting statusColor(String status) {
@@ -93,5 +63,44 @@ public class ControllerDataProvider implements IServerDataProvider<BlockAccessor
             case "running" -> ChatFormatting.GREEN;
             default -> ChatFormatting.YELLOW;
         };
+    }
+
+    public static class TooltipProvider implements IBlockComponentProvider {
+        public static final TooltipProvider INSTANCE = new TooltipProvider();
+
+        @Override
+        public void appendTooltip(ITooltip tooltip, BlockAccessor blockAccessor, IPluginConfig iPluginConfig) {
+            CompoundTag data = blockAccessor.getServerData();
+            if (!data.contains(STATUS_KEY)) {
+                return;
+            }
+            String status = data.getStringOr(STATUS_KEY, "");
+            tooltip.add(Component.translatable("gui.mm.controller.status." + status).withStyle(statusColor(status)));
+            RecipeBlockReason blocked = data.contains(BLOCKED_KEY) ? RecipeBlockReason.load(data.getCompoundOrEmpty(BLOCKED_KEY)) : null;
+            if (blocked != null) {
+                tooltip.add(BlockReasonText.title(blocked).copy().withStyle(ChatFormatting.GOLD)
+                        .append(Component.literal(": ").withStyle(ChatFormatting.GOLD))
+                        .append(BlockReasonText.detail(blocked).copy().withStyle(ChatFormatting.GRAY)));
+            }
+            if (data.contains(PROGRESS_KEY)) {
+                tooltip.add(Component.translatable("jade.mm.controller.progress", String.format("%.0f%%", data.getFloatOr(PROGRESS_KEY, 0.0F))));
+            }
+            if (data.contains(LIMIT_KEY)) {
+                tooltip.add(Component.translatable("jade.mm.controller.parallel", data.getIntOr(RUNNING_KEY, 0), data.getIntOr(LIMIT_KEY, 0)));
+            }
+            String redstone = data.getStringOr(REDSTONE_KEY, "");
+            if (!redstone.isEmpty() && !"ignored".equals(redstone)) {
+                tooltip.add(Component.translatable("jade.mm.controller.redstone",
+                        Component.translatable("gui.mm.controller.redstone." + redstone)));
+            }
+            if (data.contains(OWNER_KEY)) {
+                tooltip.add(Component.translatable("jade.mm.controller.owner", data.getStringOr(OWNER_KEY, "")).withStyle(ChatFormatting.AQUA));
+            }
+        }
+
+        @Override
+        public Identifier getUid() {
+            return UID;
+        }
     }
 }

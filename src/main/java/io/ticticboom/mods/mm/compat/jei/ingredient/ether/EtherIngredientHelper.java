@@ -5,7 +5,7 @@ import io.ticticboom.mods.mm.compat.jei.ingredient.MMJeiIngredients;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public class EtherIngredientHelper implements IIngredientHelper<EtherStack> {
@@ -20,12 +20,12 @@ public class EtherIngredientHelper implements IIngredientHelper<EtherStack> {
     }
 
     @Override
-    public String getUniqueId(EtherStack stack, UidContext uidContext) {
+    public String getUid(EtherStack stack, UidContext uidContext) {
         return "etheria/ether";
     }
 
     @Override
-    public ResourceLocation getResourceLocation(EtherStack stack) {
+    public Identifier getIdentifier(EtherStack stack) {
         return Ref.id("etheria/ether");
     }
 

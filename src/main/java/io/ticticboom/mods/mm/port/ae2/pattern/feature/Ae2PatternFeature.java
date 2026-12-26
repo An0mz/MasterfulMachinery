@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.ae2.pattern.feature;
 
+import io.ticticboom.mods.mm.util.TagIO;
+import net.minecraft.core.HolderLookup;
 import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
@@ -33,7 +35,7 @@ import io.ticticboom.mods.mm.recipe.input.consume.ConsumeRecipeIngredientEntry;
 import io.ticticboom.mods.mm.recipe.output.simple.SimpleRecipeOutputEntry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -52,12 +54,12 @@ public class Ae2PatternFeature implements ICraftingProvider {
 
     private final Ae2PatternPortBlockEntity port;
     private final IManagedGridNode node;
-    private final Map<AEItemKey, ResourceLocation> recipesByPattern = new HashMap<>();
+    private final Map<AEItemKey, Identifier> recipesByPattern = new HashMap<>();
 
     private List<IPatternDetails> patterns = List.of();
-    private ResourceLocation patternStructure = null;
+    private Identifier patternStructure = null;
     private int patternRecipeVersion = -1;
-    private ResourceLocation pushedRecipe = null;
+    private Identifier pushedRecipe = null;
     private long pushedAt = 0;
     private List<Ae2KeyBridge> bridges;
 
@@ -85,12 +87,12 @@ public class Ae2PatternFeature implements ICraftingProvider {
         node.destroy();
     }
 
-    public void saveNode(CompoundTag tag) {
-        node.saveToNBT(tag);
+    public void saveNode(CompoundTag tag, HolderLookup.Provider registries) {
+        TagIO.save(tag, registries, node);
     }
 
-    public void loadNode(CompoundTag tag) {
-        node.loadFromNBT(tag);
+    public void loadNode(CompoundTag tag, HolderLookup.Provider registries) {
+        TagIO.load(tag, registries, node);
     }
 
     public void tick() {
@@ -122,7 +124,7 @@ public class Ae2PatternFeature implements ICraftingProvider {
         ICraftingProvider.requestUpdate(node);
     }
 
-    private List<IPatternDetails> buildPatterns(ServerLevel level, ResourceLocation structureId) {
+    private List<IPatternDetails> buildPatterns(ServerLevel level, Identifier structureId) {
         var result = new ArrayList<IPatternDetails>();
         for (RecipeModel recipe : MachineRecipeManager.getRecipesByStrucutreId(structureId)) {
             var inputs = patternInputs(recipe);
@@ -209,7 +211,7 @@ public class Ae2PatternFeature implements ICraftingProvider {
             return new GenericStack(AEItemKey.of(item.outputStack()), item.getCount());
         }
         if (ingredient instanceof FluidPortIngredient fluid) {
-            var found = BuiltInRegistries.FLUID.get(fluid.getFluidId());
+            var found = BuiltInRegistries.FLUID.getValue(fluid.getFluidId());
             return found == null ? null : new GenericStack(AEFluidKey.of(found), fluid.getAmountRange().max());
         }
         return null;

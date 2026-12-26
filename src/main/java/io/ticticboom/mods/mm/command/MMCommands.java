@@ -28,7 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-@EventBusSubscriber(bus = EventBusSubscriber.Bus.GAME, modid = Ref.ID)
+@EventBusSubscriber(modid = Ref.ID)
 public class MMCommands {
 
     @SubscribeEvent
@@ -36,7 +36,7 @@ public class MMCommands {
         event.getDispatcher().register(
             Commands.literal("mm")
                 .then(Commands.literal("reform")
-                    .requires(cs -> cs.hasPermission(2)) // permission level 2: ops/admins
+                    .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS)) // permission level 2: ops/admins
                     .executes(MMCommands::reformAll)
                 )
         );
@@ -86,7 +86,7 @@ public class MMCommands {
                 CompletableFuture<Void> fut = new CompletableFuture<>();
                 server.execute(() -> {
                     try {
-                        ChunkAccess chunk = level.getChunkSource().getChunk(chunkPos.x, chunkPos.z, false);
+                        ChunkAccess chunk = level.getChunkSource().getChunk(chunkPos.x(), chunkPos.z(), false);
                         if (chunk instanceof LevelChunk lc) {
                             for (BlockEntity be : lc.getBlockEntities().values()) {
                                 if (be instanceof MachineControllerBlockEntity mcbe) {
@@ -107,7 +107,7 @@ public class MMCommands {
                             }
                         }
                     } catch (RuntimeException e) {
-                        Ref.LOG.error("Error while processing chunk {}:{}", chunkPos.x, chunkPos.z, e);
+                        Ref.LOG.error("Error while processing chunk {}:{}", chunkPos.x(), chunkPos.z(), e);
                     } finally {
                         int processed = processedChunks.incrementAndGet();
                         // Periodically send progress update

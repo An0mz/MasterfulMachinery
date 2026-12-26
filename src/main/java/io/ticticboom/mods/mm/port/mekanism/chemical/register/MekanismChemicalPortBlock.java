@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.mekanism.chemical.register;
 
+import net.minecraft.server.level.ServerLevel;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.networklink.NetworkLink;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
@@ -23,14 +25,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class MekanismChemicalPortBlock extends Block implements EntityBlock, IPortBlock {
+public class MekanismChemicalPortBlock extends Block implements EntityBlock, IPortBlock, RemovalAwareBlock {
 
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public MekanismChemicalPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -73,11 +75,8 @@ public class MekanismChemicalPortBlock extends Block implements EntityBlock, IPo
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!state.is(newState.getBlock())) {
-            NetworkLink.beforePortRemoved(level, pos);
-        }
-        super.onRemove(state, level, pos, newState, moved);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        NetworkLink.beforePortRemoved(level, pos);
     }
 
     @Override

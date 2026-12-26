@@ -1,5 +1,16 @@
 package io.ticticboom.mods.mm.client.render;
 
+import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.multiplayer.ClientLevel;
+import io.ticticboom.mods.mm.client.fx.FxBuffers;
+import io.ticticboom.mods.mm.client.FluidSprites;
 import io.ticticboom.mods.mm.controller.machine.register.ModelDisplay;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -13,36 +24,51 @@ import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockE
 import io.ticticboom.mods.mm.structure.attachment.visuals.FluidVolumeState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 
-public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineControllerBlockEntity> {
+public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineControllerBlockEntity, ControllerVisualsRenderer.State> {
     private static final int MIN_ALPHA = 0xA0;
 
+    public static class State extends BlockEntityRenderState {
+        @Nullable
+        private MachineControllerBlockEntity machine;
+        private float partialTick;
+    }
+
     @Override
-    public void render(MachineControllerBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        if (be.getLevel() == null) {
+    public State createRenderState() {
+        return new State();
+    }
+
+    @Override
+    public void extractRenderState(MachineControllerBlockEntity be, State state, float partialTicks, Vec3 cameraPosition,
+                                   ModelFeatureRenderer.@Nullable CrumblingOverlay breakProgress) {
+        BlockEntityRenderer.super.extractRenderState(be, state, partialTicks, cameraPosition, breakProgress);
+        state.machine = be.getLevel() == null ? null : be;
+        state.partialTick = partialTicks;
+    }
+
+    @Override
+    public void submit(State state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
+        MachineControllerBlockEntity be = state.machine;
+        if (be == null) {
             return;
         }
         for (FluidVolumeState volume : be.getFluidVolumes()) {
             if (!volume.getFluid().isEmpty() && volume.getFill() > 0 && volume.getBounds() != null) {
-                renderFluidVolume(be, volume, pose, buffers);
+                collector.submitCustomGeometry(pose, RenderTypes.translucentMovingBlock(), (last, vc) -> renderFluidVolume(be, volume, last, vc));
             }
         }
-        FxRenderer.render(be, partialTick, pose, buffers);
-        renderGeoModel(be, pose, buffers, light, partialTick);
+        FxBuffers.queue(be, state.partialTick);
+        submitGeoModel(be, pose, collector, camera, state.lightCoords, state.partialTick);
     }
 
-    private void renderGeoModel(MachineControllerBlockEntity be, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
+    private void submitGeoModel(MachineControllerBlockEntity be, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera, int light, float partialTick) {
         var blockState = be.getBlockState();
         if (!blockState.hasProperty(ControllerState.PROPERTY) || !blockState.hasProperty(HorizontalDirectionalBlock.FACING)) {
             return;
@@ -60,38 +86,36 @@ public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineCon
         double[] offset = config.worldOffset(facing);
         int modelLight = light;
         if (config.glow()) {
-            modelLight = LightTexture.FULL_BRIGHT;
+            modelLight = LightCoordsUtil.FULL_BRIGHT;
         } else {
             var at = BlockPos.containing(be.getBlockPos().getX() + 0.5 + offset[0], be.getBlockPos().getY() + offset[1], be.getBlockPos().getZ() + 0.5 + offset[2]);
-            modelLight = LevelRenderer.getLightColor(be.getLevel(), at);
+            modelLight = LevelRenderer.getLightCoords(be.getLevel(), at);
         }
         pose.pushPose();
         pose.translate(0.5 + offset[0], offset[1], 0.5 + offset[2]);
         pose.mulPose(Axis.YP.rotationDegrees(config.modelYRot(facing)));
         pose.scale(config.scale(), config.scale(), config.scale());
         pose.translate(-0.5, -0.51, -0.5);
-        bridge.render(be, config, state, pose, buffers, modelLight, partialTick);
+        bridge.submit(be, config, state, pose, collector, camera, modelLight, partialTick);
         pose.popPose();
     }
 
-    private void renderFluidVolume(MachineControllerBlockEntity be, FluidVolumeState volume, PoseStack pose, MultiBufferSource buffers) {
+    private void renderFluidVolume(MachineControllerBlockEntity be, FluidVolumeState volume, PoseStack.Pose last, VertexConsumer vc) {
         var fluid = volume.getFluid();
-        var ext = IClientFluidTypeExtensions.of(fluid.getFluid());
-        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(ext.getStillTexture(fluid));
+        TextureAtlasSprite sprite = FluidSprites.still(fluid.getFluid());
+        var tint = FluidSprites.model(fluid.getFluid()).fluidTintSource();
 
         var center = volume.getBounds().getCenter();
         var centerPos = be.getBlockPos().offset((int) Math.floor(center.x), (int) Math.floor(center.y), (int) Math.floor(center.z));
-        int color = ext.getTintColor(fluid.getFluid().defaultFluidState(), be.getLevel(), centerPos);
+        int color = tint == null ? -1 : tint.colorInWorld(fluid.getFluid().defaultFluidState(), be.getBlockState(), (ClientLevel) be.getLevel(), centerPos);
         color = Math.max(color >>> 24, MIN_ALPHA) << 24 | (color & 0xFFFFFF);
-        int packed = LevelRenderer.getLightColor(be.getLevel(), centerPos);
+        int packed = LevelRenderer.getLightCoords(be.getLevel(), centerPos);
         int fluidLight = fluid.getFluid().getFluidType().getLightLevel(fluid);
-        int light = LightTexture.pack(Math.max(LightTexture.block(packed), fluidLight), LightTexture.sky(packed));
+        int light = LightCoordsUtil.pack(Math.max(LightCoordsUtil.block(packed), fluidLight), LightCoordsUtil.sky(packed));
 
         var cells = volume.getCellSet();
         boolean gas = volume.isGas();
         float level = volume.getLevel();
-        VertexConsumer vc = buffers.getBuffer(RenderType.translucent());
-        var last = pose.last();
         for (long cell : volume.getCells()) {
             int cx = BlockPos.getX(cell), cy = BlockPos.getY(cell), cz = BlockPos.getZ(cell);
             float lo = gas ? Math.max(cy, level) : cy;
@@ -159,14 +183,13 @@ public class ControllerVisualsRenderer implements BlockEntityRenderer<MachineCon
             vc.addVertex(last, c[0], c[1], c[2])
                     .setColor(color)
                     .setUv(sprite.getU(u), sprite.getV(v))
-                    .setLight(light)
-                    .setNormal(last, face.getStepX(), face.getStepY(), face.getStepZ());
+                    .setLight(light);
         }
     }
 
     @Override
-    public boolean shouldRenderOffScreen(MachineControllerBlockEntity be) {
-        return be.getVisualBounds() != null || be.geoModel() != null || EffectStudio.effects(be) != null;
+    public boolean shouldRenderOffScreen() {
+        return true;
     }
 
     @Override

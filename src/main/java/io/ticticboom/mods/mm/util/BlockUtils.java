@@ -1,5 +1,9 @@
 package io.ticticboom.mods.mm.util;
 
+import io.ticticboom.mods.mm.Ref;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,7 +44,7 @@ public class BlockUtils {
                 }
             }
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 
     public static final int PLAYER_INVENTORY_TOP = 141;
@@ -69,8 +73,16 @@ public class BlockUtils {
         }
     }
 
-    public static BlockBehaviour.Properties createBlockProperties() {
-        return BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).requiresCorrectToolForDrops().strength(5f, 5f)
+    public static Item.Properties itemProperties(String id) {
+        return new Item.Properties().setId(ResourceKey.create(Registries.ITEM, Ref.id(id)));
+    }
+
+    public static Item.Properties blockItemProperties(String id) {
+        return itemProperties(id).useBlockDescriptionPrefix();
+    }
+
+    public static BlockBehaviour.Properties createBlockProperties(String id) {
+        return BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).setId(ResourceKey.create(Registries.BLOCK, Ref.id(id))).requiresCorrectToolForDrops().strength(5f, 5f)
                 .sound(SoundType.METAL);
     }
 }

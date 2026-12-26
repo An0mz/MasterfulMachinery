@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.fluid;
 
+import io.ticticboom.mods.mm.cap.transfer.TransferJournal;
+import io.ticticboom.mods.mm.cap.transfer.JournaledHandler;
 import com.mojang.serialization.Codec;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.port.common.INotifyChangeFunction;
@@ -15,7 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
-public class FluidPortHandler implements IFluidHandler {
+public class FluidPortHandler implements IFluidHandler, JournaledHandler {
 
     private final int tanks;
     private final int capacity;
@@ -24,6 +26,8 @@ public class FluidPortHandler implements IFluidHandler {
 
     private final ArrayList<FluidStack> stacks;
     private final Fluid[] lockedFluids;
+    private final TransferJournal journal = new TransferJournal(this);
+    private boolean deferChanges;
     @Getter
     private boolean locked = false;
     private Predicate<Fluid> filter = fluid -> true;
@@ -58,7 +62,7 @@ public class FluidPortHandler implements IFluidHandler {
             FluidStack stack = stacks.get(i);
             lockedFluids[i] = locked && !stack.isEmpty() ? stack.getFluid() : null;
         }
-        changed.call();
+        notifyChanged();
     }
 
     @Nullable
@@ -77,7 +81,7 @@ public class FluidPortHandler implements IFluidHandler {
         for (int i = 0; i < tanks; i++) {
             stacks.set(i, FluidStack.EMPTY);
         }
-        changed.call();
+        notifyChanged();
     }
 
     private void rememberLockedFluid(int tank, Fluid fluid) {
@@ -101,7 +105,7 @@ public class FluidPortHandler implements IFluidHandler {
         if (!fluidStack.isEmpty()) {
             rememberLockedFluid(i, fluidStack.getFluid());
         }
-        changed.call();
+        notifyChanged();
     }
 
     @Override
@@ -119,7 +123,7 @@ public class FluidPortHandler implements IFluidHandler {
             return false;
         }
         FluidStack slotStack = stacks.get(i);
-        return slotStack.isEmpty() || slotStack.isFluidEqual(fluidStack);
+        return slotStack.isEmpty() || FluidStack.isSameFluidSameComponents(slotStack, fluidStack);
     }
 
     @Override
@@ -140,14 +144,14 @@ public class FluidPortHandler implements IFluidHandler {
             }
         }
         if (action.execute() && filled > 0) {
-            changed.call();
+            notifyChanged();
         }
         return filled;
     }
 
     private int tankFor(FluidStack stack) {
         for (int slot = 0; slot < stacks.size(); slot++) {
-            if (!stacks.get(slot).isEmpty() && stacks.get(slot).isFluidEqual(stack)) {
+            if (!stacks.get(slot).isEmpty() && FluidStack.isSameFluidSameComponents(stacks.get(slot), stack)) {
                 return slot;
             }
         }
@@ -191,7 +195,7 @@ public class FluidPortHandler implements IFluidHandler {
             drained += innerDrain(slot, stack.getFluid(), stack.getAmount() - drained, action.simulate()).getAmount();
         }
         if (action.execute() && drained > 0) {
-            changed.call();
+            notifyChanged();
         }
         return drained == 0 ? FluidStack.EMPTY : new FluidStack(stack.getFluid(), drained);
     }
@@ -225,7 +229,7 @@ public class FluidPortHandler implements IFluidHandler {
             drained += innerDrain(slot, fluid, i - drained, action.simulate()).getAmount();
         }
         if (action.execute() && drained > 0) {
-            changed.call();
+            notifyChanged();
         }
         return drained == 0 ? FluidStack.EMPTY : new FluidStack(fluid, drained);
     }
@@ -238,6 +242,48 @@ public class FluidPortHandler implements IFluidHandler {
             }
         }
         return null;
+    }
+
+    private void notifyChanged() {
+        if (!deferChanges) {
+            changed.call();
+        }
+    }
+
+    @Override
+    public TransferJournal journal() {
+        return journal;
+    }
+
+    @Override
+    public void deferChanges(boolean defer) {
+        deferChanges = defer;
+    }
+
+    @Override
+    public void contentsCommitted() {
+        changed.call();
+    }
+
+    @Override
+    public Object captureContents() {
+        var copies = new FluidStack[tanks];
+        for (int i = 0; i < tanks; i++) {
+            copies[i] = stacks.get(i).copy();
+        }
+        return new Contents(copies, lockedFluids.clone());
+    }
+
+    @Override
+    public void restoreContents(Object contents) {
+        var saved = (Contents) contents;
+        for (int i = 0; i < tanks; i++) {
+            stacks.set(i, saved.stacks()[i]);
+            lockedFluids[i] = saved.locks()[i];
+        }
+    }
+
+    private record Contents(FluidStack[] stacks, Fluid[] locks) {
     }
 
     public Tag serializeNBT() {

@@ -1,5 +1,8 @@
 package io.ticticboom.mods.mm.client.tool;
 
+import io.ticticboom.mods.mm.client.structure.GuiStructureLevel;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import io.ticticboom.mods.mm.client.render.LineBoxes;
 import io.ticticboom.mods.mm.client.structure.GhostBlocks;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -15,13 +18,10 @@ import io.ticticboom.mods.mm.tool.ToolBuildPlan;
 import io.ticticboom.mods.mm.tool.ToolBuilds;
 import io.ticticboom.mods.mm.tool.ToolData;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -35,7 +35,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 
-import net.neoforged.neoforge.client.model.data.ModelData;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,7 +44,7 @@ import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class ToolHologramRenderer {
     private static final int REFRESH_TICKS = 10;
 
@@ -55,8 +54,7 @@ public final class ToolHologramRenderer {
     private static int keyTurns;
     private static Object keyStructure;
     private static long keyBucket;
-    private static List<AssemblyPlanner.Planned> ghosts = List.of();
-    private static Map<BlockPos, ModelData> ghostData = Map.of();
+    private static GuiStructureLevel ghosts = new GuiStructureLevel();
     private static List<BlockPos> obstructed = List.of();
     private static AABB bounds;
 
@@ -75,7 +73,7 @@ public final class ToolHologramRenderer {
         ItemStack tool = ToolKeys.heldTool(player);
         Object structure = tool.isEmpty() ? null : ToolBuilds.selectedStructure(tool);
         if (structure == null && !tool.isEmpty()) {
-            ResourceLocation builderId = ToolData.builderStructure(tool);
+            Identifier builderId = ToolData.builderStructure(tool);
             structure = builderId == null ? null : BuildableStructureRegistry.CLIENT.get(builderId);
         }
         if (structure == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK
@@ -125,40 +123,29 @@ public final class ToolHologramRenderer {
             return;
         }
         Set<BlockPos> blocked = new HashSet<>(planObstructed);
-        var toDraw = new ArrayList<AssemblyPlanner.Planned>();
+        var toDraw = new GuiStructureLevel();
         AABB box = null;
         for (AssemblyPlanner.Planned step : steps.steps()) {
             AABB cell = new AABB(step.pos());
             box = box == null ? cell : box.minmax(cell);
             BlockState existing = level.getBlockState(step.pos());
             if (!blocked.contains(step.pos()) && !existing.is(step.state().getBlock()) && !step.accepted().contains(existing.getBlock())) {
-                toDraw.add(step);
+                toDraw.put(step.pos(), step.state(), GhostBlocks.camoPreview(step.state(), step.pos(), step.camos()));
             }
         }
         ghosts = toDraw;
-        var data = new HashMap<BlockPos, ModelData>();
-        for (AssemblyPlanner.Planned step : toDraw) {
-            if (!step.camos().isEmpty()) {
-                data.put(step.pos(), GhostBlocks.modelData(step.state(), step.pos(), step.camos()));
-            }
-        }
-        ghostData = data;
         obstructed = planObstructed;
         bounds = box;
     }
 
     private static void clear() {
-        ghosts = List.of();
-        ghostData = Map.of();
+        ghosts = new GuiStructureLevel();
         obstructed = List.of();
         bounds = null;
     }
 
     @SubscribeEvent
-    public static void onRenderLevel(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
-            return;
-        }
+    public static void onRenderLevel(RenderLevelStageEvent.AfterTranslucentBlocks event) {
         Minecraft mc = Minecraft.getInstance();
         Level level = mc.level;
         if (level == null || mc.player == null) {
@@ -169,34 +156,26 @@ public final class ToolHologramRenderer {
             return;
         }
         PoseStack poseStack = event.getPoseStack();
-        Vec3 camera = event.getCamera().getPosition();
+        Vec3 camera = event.getLevelRenderState().cameraRenderState.pos;
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         poseStack.pushPose();
         poseStack.translate(-camera.x, -camera.y, -camera.z);
 
         if (bounds != null) {
-            renderGhosts(poseStack, buffers, mc.getBlockRenderer());
+            GhostBlocks.render(poseStack, buffers, ghosts);
         }
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         if (bounds != null) {
             for (BlockPos pos : obstructed) {
-                LevelRenderer.renderLineBox(poseStack, lines, new AABB(pos).inflate(0.01D), 1.0F, 0.0F, 0.0F, 1.0F);
+                LineBoxes.draw(poseStack, lines, new AABB(pos).inflate(0.01D), 1.0F, 0.0F, 0.0F, 1.0F);
             }
             boolean clear = obstructed.isEmpty();
-            LevelRenderer.renderLineBox(poseStack, lines, bounds.inflate(0.02D), clear ? 0.0F : 1.0F, clear ? 1.0F : 0.0F, clear ? 0.05F : 0.0F, 1.0F);
+            LineBoxes.draw(poseStack, lines, bounds.inflate(0.02D), clear ? 0.0F : 1.0F, clear ? 1.0F : 0.0F, clear ? 0.05F : 0.0F, 1.0F);
         }
         for (BlockPos pos : dismantle) {
-            LevelRenderer.renderLineBox(poseStack, lines, new AABB(pos).inflate(0.01D), 1.0F, 0.1F, 0.1F, 1.0F);
+            LineBoxes.draw(poseStack, lines, new AABB(pos).inflate(0.01D), 1.0F, 0.1F, 0.1F, 1.0F);
         }
-        buffers.endBatch(RenderType.lines());
+        buffers.endBatch(RenderTypes.lines());
         poseStack.popPose();
-    }
-
-    private static void renderGhosts(PoseStack poseStack, MultiBufferSource.BufferSource buffers, BlockRenderDispatcher dispatcher) {
-        Map<BlockPos, BlockState> blocks = new LinkedHashMap<>();
-        for (AssemblyPlanner.Planned step : ghosts) {
-            blocks.put(step.pos(), step.state());
-        }
-        GhostBlocks.render(poseStack, buffers, dispatcher, blocks, ghostData);
     }
 }

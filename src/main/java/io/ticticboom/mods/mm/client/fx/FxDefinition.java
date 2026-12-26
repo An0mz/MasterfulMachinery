@@ -1,14 +1,14 @@
 package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public record FxDefinition(ResourceLocation id, double rise, double fall, double hold, double viewDistance, long seed, List<FxLayer> layers) {
+public record FxDefinition(Identifier id, double rise, double fall, double hold, double viewDistance, long seed, List<FxLayer> layers) {
 
-    public static FxDefinition parse(ResourceLocation id, JsonObject json) {
+    public static FxDefinition parse(Identifier id, JsonObject json) {
         double rise = json.has("rise") ? json.get("rise").getAsDouble() : 2.4;
         double fall = json.has("fall") ? json.get("fall").getAsDouble() : 3.6;
         double hold = json.has("hold") ? json.get("hold").getAsDouble() : 1.25;

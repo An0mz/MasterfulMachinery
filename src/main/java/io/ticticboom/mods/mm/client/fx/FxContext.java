@@ -1,18 +1,18 @@
 package io.ticticboom.mods.mm.client.fx;
 
+import net.minecraft.world.level.BlockAndLightGetter;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 public final class FxContext {
-    public BlockAndTintGetter level;
+    public BlockAndLightGetter level;
     public boolean fullBright;
     public BlockPos origin;
     public FxIntensity intensity;
@@ -45,10 +45,10 @@ public final class FxContext {
 
     public int light(double x, double y, double z) {
         if (fullBright) {
-            return LightTexture.FULL_BRIGHT;
+            return LightCoordsUtil.FULL_BRIGHT;
         }
         cursor.set(origin.getX() + (int) Math.floor(x), origin.getY() + (int) Math.floor(y), origin.getZ() + (int) Math.floor(z));
-        return LevelRenderer.getLightColor(level, cursor);
+        return LevelRenderer.getLightCoords(level, cursor);
     }
 
     public boolean passable(int x, int y, int z) {
@@ -82,6 +82,6 @@ public final class FxContext {
 
     public boolean opaque(int x, int y, int z) {
         cursor.set(origin.getX() + x, origin.getY() + y, origin.getZ() + z);
-        return level.getBlockState(cursor).isSolidRender(level, cursor);
+        return level.getBlockState(cursor).isSolidRender();
     }
 }

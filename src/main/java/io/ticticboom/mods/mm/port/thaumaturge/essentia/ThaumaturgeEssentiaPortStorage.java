@@ -5,12 +5,10 @@ import com.leclowndu93150.thaumaturge.api.aspect.AspectInstance;
 import com.leclowndu93150.thaumaturge.api.aspect.AspectList;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspect;
 import com.leclowndu93150.thaumaturge.api.aspect.IAspectContainer;
-import com.leclowndu93150.thaumaturge.api.essentia.EssentiaPull;
-import com.leclowndu93150.thaumaturge.api.essentia.IEssentiaConduit;
+import com.leclowndu93150.thaumaturge.api.essentia.IEssentiaTransport;
 import com.leclowndu93150.thaumaturge.api.essentia.IEssentiaStorage;
-import com.leclowndu93150.thaumaturge.api.transaction.SnapshotJournal;
-import com.leclowndu93150.thaumaturge.api.transaction.Transaction;
-import com.leclowndu93150.thaumaturge.api.transaction.TransactionContext;
+import net.neoforged.neoforge.transfer.transaction.SnapshotJournal;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import io.ticticboom.mods.mm.cap.ThaumaturgeCapabilities;
 import io.ticticboom.mods.mm.port.IPortStorage;
 import io.ticticboom.mods.mm.port.IPortStorageModel;
@@ -23,7 +21,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 import org.jetbrains.annotations.Nullable;
@@ -37,7 +35,7 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
     private final ThaumaturgeEssentiaPortStorageModel model;
     private final INotifyChangeFunction changed;
     private final UUID uid = UUID.randomUUID();
-    private final Conduit conduit = new Conduit();
+    private final Transport transport = new Transport();
     private final View view = new View();
     private final Container container = new Container();
     private final Journal journal = new Journal();
@@ -83,8 +81,8 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
         return lockedAspect != null ? lockedAspect : aspect;
     }
 
-    public IEssentiaConduit getConduit() {
-        return conduit;
+    public IEssentiaTransport getTransport() {
+        return transport;
     }
 
     public int amountOf(ResourceKey<IAspect> wanted) {
@@ -194,8 +192,8 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
     @Override
     public <T> @Nullable T getCapability(BlockCapability<T, ?> capability) {
         Object result = null;
-        if (capability == ThaumaturgeCapabilities.ESSENTIA_CONDUIT) {
-            result = conduit;
+        if (capability == ThaumaturgeCapabilities.ESSENTIA_TRANSPORT) {
+            result = transport;
         } else if (capability == ThaumaturgeCapabilities.ESSENTIA_STORAGE) {
             result = view;
         } else if (capability == ThaumaturgeCapabilities.ESSENTIA_CONTAINER) {
@@ -207,7 +205,7 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
 
     @Override
     public <T> boolean hasCapability(BlockCapability<T, ?> capability) {
-        return capability == ThaumaturgeCapabilities.ESSENTIA_CONDUIT
+        return capability == ThaumaturgeCapabilities.ESSENTIA_TRANSPORT
                 || capability == ThaumaturgeCapabilities.ESSENTIA_STORAGE
                 || capability == ThaumaturgeCapabilities.ESSENTIA_CONTAINER;
     }
@@ -215,14 +213,14 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
     @Override
     public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         if (aspect != null && amount > 0) {
-            tag.putString("Aspect", aspect.location().toString());
+            tag.putString("Aspect", aspect.identifier().toString());
             tag.putInt("Amount", amount);
         }
         tag.putInt("Priority", priority);
         if (locked) {
             tag.putBoolean("Locked", true);
             if (lockedAspect != null) {
-                tag.putString("LockedAspect", lockedAspect.location().toString());
+                tag.putString("LockedAspect", lockedAspect.identifier().toString());
             }
         }
         return tag;
@@ -231,12 +229,12 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         aspect = readKey(tag, "Aspect");
-        amount = aspect == null ? 0 : Math.max(0, tag.getInt("Amount"));
+        amount = aspect == null ? 0 : Math.max(0, tag.getIntOr("Amount", 0));
         if (aspect != null) {
             lastAspect = aspect;
         }
-        priority = Math.max(0, Math.min(10, tag.getInt("Priority")));
-        locked = tag.getBoolean("Locked");
+        priority = Math.max(0, Math.min(10, tag.getIntOr("Priority", 0)));
+        locked = tag.getBooleanOr("Locked", false);
         lockedAspect = locked ? readKey(tag, "LockedAspect") : null;
         revision++;
     }
@@ -246,7 +244,7 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
         if (!tag.contains(name)) {
             return null;
         }
-        var id = ResourceLocation.tryParse(tag.getString(name));
+        var id = Identifier.tryParse(tag.getStringOr(name, ""));
         return id == null ? null : EssentiaAspects.key(id);
     }
 
@@ -299,7 +297,7 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
     public JsonObject debugDump() {
         var json = new JsonObject();
         json.addProperty("uid", uid.toString());
-        json.addProperty("aspect", aspect == null ? "none" : aspect.location().toString());
+        json.addProperty("aspect", aspect == null ? "none" : aspect.identifier().toString());
         json.addProperty("amount", amount);
         json.addProperty("capacity", model.capacity());
         json.addProperty("suction", model.suction());
@@ -339,62 +337,79 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
         }
     }
 
-    private final class Conduit implements IEssentiaConduit {
+    private final class Transport implements IEssentiaTransport {
 
         @Override
-        public int insert(Holder<IAspect> incoming, int requested, Direction side, boolean simulate) {
+        public int addEssentia(Holder<IAspect> incoming, int requested, Direction side) {
+            return addEssentia(incoming, requested, side, false);
+        }
+
+        @Override
+        public int addEssentia(Holder<IAspect> incoming, int requested, Direction side, boolean simulate) {
             var key = EssentiaAspects.key(incoming);
-            return !input || key == null ? 0 : ThaumaturgeEssentiaPortStorage.this.insert(key, requested, simulate);
+            return !input || key == null ? 0 : insert(key, requested, simulate);
         }
 
         @Override
-        public int extract(Holder<IAspect> wanted, int requested, Direction side, boolean simulate) {
+        public int takeEssentia(Holder<IAspect> wanted, int requested, Direction side) {
+            return takeEssentia(wanted, requested, side, false);
+        }
+
+        @Override
+        public int takeEssentia(Holder<IAspect> wanted, int requested, Direction side, boolean simulate) {
             var key = EssentiaAspects.key(wanted);
-            return input || key == null ? 0 : ThaumaturgeEssentiaPortStorage.this.extract(key, requested, simulate);
+            return input || key == null ? 0 : extract(key, requested, simulate);
         }
 
         @Override
-        public @Nullable Holder<IAspect> heldAspect(@Nullable Direction side) {
+        public @Nullable Holder<IAspect> getEssentiaType(@Nullable Direction side) {
             return amount > 0 ? EssentiaAspects.holder(level.get(), aspect) : null;
         }
 
         @Override
-        public int heldAmount(@Nullable Direction side) {
+        public int getEssentiaAmount(@Nullable Direction side) {
             return amount;
         }
 
         @Override
-        public EssentiaPull pull(@Nullable Direction side) {
-            if (!input || amount >= model.capacity()) {
-                return EssentiaPull.NONE;
-            }
-            return EssentiaPull.of(EssentiaAspects.holder(level.get(), getFilter()), model.suction());
+        public void setSuction(@Nullable Holder<IAspect> wanted, int strength) {
         }
 
         @Override
-        public int pullThreshold() {
+        public @Nullable Holder<IAspect> getSuctionType(@Nullable Direction side) {
+            var filter = input ? getFilter() : null;
+            return filter == null ? null : EssentiaAspects.holder(level.get(), filter);
+        }
+
+        @Override
+        public int getSuctionAmount(@Nullable Direction side) {
+            return input && amount < model.capacity() ? model.suction() : 0;
+        }
+
+        @Override
+        public int getMinimumSuction() {
             return 0;
         }
 
         @Override
-        public boolean releasesOn(Direction side) {
+        public boolean canOutputTo(Direction side) {
             return !input;
         }
 
         @Override
-        public boolean receivesOn(Direction side) {
+        public boolean canInputFrom(Direction side) {
             return input;
         }
 
         @Override
-        public boolean connectsOn(Direction side) {
+        public boolean isConnectable(Direction side) {
             return true;
         }
 
         @Override
-        public int roomFor(Holder<IAspect> incoming, Direction side) {
+        public int spaceFor(Holder<IAspect> incoming, Direction side) {
             var key = EssentiaAspects.key(incoming);
-            return !input || key == null ? 0 : spaceFor(key);
+            return !input || key == null ? 0 : ThaumaturgeEssentiaPortStorage.this.spaceFor(key);
         }
     }
 
@@ -406,34 +421,12 @@ public class ThaumaturgeEssentiaPortStorage implements IPortStorage, ILockablePo
         }
 
         @Override
-        public int insert(Holder<IAspect> incoming, int requested, boolean simulate) {
-            try (Transaction transaction = Transaction.openRoot()) {
-                int accepted = insert(incoming, requested, transaction);
-                if (!simulate) {
-                    transaction.commit();
-                }
-                return accepted;
-            }
-        }
-
-        @Override
         public int insert(Holder<IAspect> incoming, int requested, TransactionContext transaction) {
             var key = EssentiaAspects.key(incoming);
             if (!input || key == null || requested <= 0) {
                 return 0;
             }
             return ThaumaturgeEssentiaPortStorage.this.insert(key, requested, transaction);
-        }
-
-        @Override
-        public int extract(Holder<IAspect> wanted, int requested, boolean simulate) {
-            try (Transaction transaction = Transaction.openRoot()) {
-                int taken = extract(wanted, requested, transaction);
-                if (!simulate) {
-                    transaction.commit();
-                }
-                return taken;
-            }
         }
 
         @Override

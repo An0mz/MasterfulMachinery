@@ -12,7 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.Level;
@@ -26,12 +26,12 @@ import java.util.function.Supplier;
 
 public class TagStructurePiece extends StructurePiece {
 
-    private final ResourceLocation tagId;
+    private final Identifier tagId;
     private final TagKey<Block> tagKey;
     private List<Block> tagBlocks;
 
 
-    public TagStructurePiece(ResourceLocation tagId) {
+    public TagStructurePiece(Identifier tagId) {
         this.tagId = tagId;
         tagKey = TagKey.create(Registries.BLOCK, tagId);
     }
@@ -40,7 +40,7 @@ public class TagStructurePiece extends StructurePiece {
     public void validateSetup(StructurePieceSetupMetadata meta) {
         // Registry.getTag returns an Optional<HolderSet.Named<Block>> of holders rather than
         // Forge's ITag of values, so an absent tag is an empty list instead of a null.
-        tagBlocks = BuiltInRegistries.BLOCK.getTag(tagKey)
+        tagBlocks = BuiltInRegistries.BLOCK.get(tagKey)
                 .map(holders -> holders.stream().map(Holder::value).toList())
                 .orElse(List.of());
         if (tagBlocks.isEmpty()) {
@@ -86,7 +86,7 @@ public class TagStructurePiece extends StructurePiece {
         assert foundId != null;
         json.addProperty("block", foundId.toString());
         var tagsJson = new JsonArray();
-        foundState.getTags().map(x -> x.location().toString()).forEach(tagsJson::add);
+        foundState.tags().map(x -> x.location().toString()).forEach(tagsJson::add);
         json.add("foundTags", tagsJson);
         return json;
     }

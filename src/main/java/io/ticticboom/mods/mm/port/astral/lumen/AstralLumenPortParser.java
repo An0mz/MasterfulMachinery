@@ -7,7 +7,7 @@ import io.ticticboom.mods.mm.port.IPortParser;
 import io.ticticboom.mods.mm.port.IPortStorageFactory;
 import io.ticticboom.mods.mm.util.AmountRange;
 import io.ticticboom.mods.mm.util.ParserUtils;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 
@@ -16,13 +16,13 @@ public class AstralLumenPortParser implements IPortParser {
     @Override
     public IPortStorageFactory parseStorage(JsonObject json) {
         var capacity = json.get("capacity").getAsInt();
-        var filter = new ArrayList<ResourceLocation>();
+        var filter = new ArrayList<Identifier>();
         if (json.has("lumen")) {
             var lumen = json.get("lumen");
             if (lumen.isJsonArray()) {
-                lumen.getAsJsonArray().forEach(el -> filter.add(ResourceLocation.parse(el.getAsString())));
+                lumen.getAsJsonArray().forEach(el -> filter.add(Identifier.parse(el.getAsString())));
             } else {
-                filter.add(ResourceLocation.parse(lumen.getAsString()));
+                filter.add(Identifier.parse(lumen.getAsString()));
             }
         }
         return new AstralLumenPortStorageFactory(new AstralLumenPortStorageModel(capacity, filter));

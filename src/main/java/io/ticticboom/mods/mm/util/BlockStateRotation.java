@@ -3,7 +3,6 @@ package io.ticticboom.mods.mm.util;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 
@@ -39,7 +38,8 @@ public final class BlockStateRotation {
             if (!state.getValue(prop).equals(rotated.getValue(prop))) {
                 continue;
             }
-            if (prop instanceof DirectionProperty dir) {
+            if (prop.getValueClass() == Direction.class) {
+                @SuppressWarnings("unchecked") var dir = (Property<Direction>) prop;
                 rotated = rotateFacing(rotated, dir, rotation);
             } else if (prop instanceof EnumProperty<?>) {
                 rotated = rotateNamed(rotated, prop, rotation);
@@ -57,7 +57,7 @@ public final class BlockStateRotation {
         };
     }
 
-    private static BlockState rotateFacing(BlockState state, DirectionProperty prop, Rotation rotation) {
+    private static BlockState rotateFacing(BlockState state, Property<Direction> prop, Rotation rotation) {
         Direction current = state.getValue(prop);
         if (current.getAxis().isVertical()) {
             return state;

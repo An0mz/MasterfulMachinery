@@ -5,7 +5,7 @@ import io.ticticboom.mods.mm.port.thaumaturge.essentia.EssentiaAspects;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public class EssentiaIngredientHelper implements IIngredientHelper<EssentiaStack> {
@@ -20,12 +20,12 @@ public class EssentiaIngredientHelper implements IIngredientHelper<EssentiaStack
     }
 
     @Override
-    public String getUniqueId(EssentiaStack stack, UidContext uidContext) {
+    public String getUid(EssentiaStack stack, UidContext uidContext) {
         return "thaumaturge/essentia/" + stack.aspect();
     }
 
     @Override
-    public ResourceLocation getResourceLocation(EssentiaStack stack) {
+    public Identifier getIdentifier(EssentiaStack stack) {
         return stack.aspect();
     }
 

@@ -5,7 +5,7 @@ import com.google.gson.JsonParser;
 import io.ticticboom.mods.mm.structure.StructureManager;
 import io.ticticboom.mods.mm.structure.StructureModel;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -25,11 +25,11 @@ public class StructureSyncPkt implements CustomPacketPayload {
 
     private static final int MAX_CONFIG = 262144;
 
-    public Map<ResourceLocation, JsonElement> structures;
+    public Map<Identifier, JsonElement> structures;
 
-    public StructureSyncPkt(final Map<ResourceLocation, StructureModel> structures) {
+    public StructureSyncPkt(final Map<Identifier, StructureModel> structures) {
         this.structures = new HashMap<>();
-        for (Map.Entry<ResourceLocation, StructureModel> structure : structures.entrySet()) {
+        for (Map.Entry<Identifier, StructureModel> structure : structures.entrySet()) {
             this.structures.put(structure.getKey(), structure.getValue().getConfig());
         }
     }
@@ -39,9 +39,9 @@ public class StructureSyncPkt implements CustomPacketPayload {
 
     public static void encode(RegistryFriendlyByteBuf buf, StructureSyncPkt packet) {
         buf.writeInt(packet.structures.size());
-        for (Map.Entry<ResourceLocation, JsonElement> strcture : packet.structures.entrySet()) {
+        for (Map.Entry<Identifier, JsonElement> strcture : packet.structures.entrySet()) {
             String string = strcture.getValue().toString();
-            buf.writeResourceLocation(strcture.getKey());
+            buf.writeIdentifier(strcture.getKey());
             buf.writeUtf(string, MAX_CONFIG);
         }
     }
@@ -51,7 +51,7 @@ public class StructureSyncPkt implements CustomPacketPayload {
         int initialCapacity = buf.readInt();
         packet.structures = new HashMap<>(initialCapacity);
         for (int i = 0; i < initialCapacity; i++) {
-            ResourceLocation key = buf.readResourceLocation();
+            Identifier key = buf.readIdentifier();
             String string = buf.readUtf(MAX_CONFIG);
             packet.structures.put(key, JsonParser.parseString(string));
         }

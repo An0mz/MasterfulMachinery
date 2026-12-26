@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.projecte.emc.register;
 
+import net.minecraft.server.level.ServerLevel;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -25,7 +27,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class ProjectEEmcPortBlock extends Block implements IPortBlock, EntityBlock {
+public class ProjectEEmcPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
 
     public static final int MAX_FILL = 4;
     public static final IntegerProperty FILL = IntegerProperty.create("fill", 0, MAX_FILL);
@@ -35,7 +37,7 @@ public class ProjectEEmcPortBlock extends Block implements IPortBlock, EntityBlo
     private final RegistryGroupHolder groupHolder;
 
     public ProjectEEmcPortBlock(PortModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         registerDefaultState(stateDefinition.any().setValue(FILL, 0));
@@ -75,14 +77,13 @@ public class ProjectEEmcPortBlock extends Block implements IPortBlock, EntityBlo
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof ProjectEEmcPortBlockEntity port) {
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof ProjectEEmcPortBlockEntity port) {
             var stack = port.getEmcStorage().getKlein().getStackInSlot(0);
             if (!stack.isEmpty()) {
                 Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
             }
         }
-        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Override

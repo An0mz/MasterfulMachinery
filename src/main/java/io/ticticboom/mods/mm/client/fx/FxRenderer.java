@@ -11,7 +11,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.Vec3;
 import io.ticticboom.mods.mm.structure.StructureModel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.world.level.block.Rotation;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.jetbrains.annotations.Nullable;
@@ -108,7 +108,7 @@ public final class FxRenderer {
         }
         var pos = be.getBlockPos();
         var cam = Minecraft.getInstance().gameRenderer.getMainCamera();
-        Vec3 camera = cam.getPosition();
+        Vec3 camera = cam.position();
         double dx = camera.x - (pos.getX() + instance.centerX);
         double dy = camera.y - (pos.getY() + instance.centerY);
         double dz = camera.z - (pos.getZ() + instance.centerZ);
@@ -123,10 +123,10 @@ public final class FxRenderer {
         }
         ctx.lod = FxSettings.lod(ctx.distance);
         ctx.pose = pose.last();
-        ctx.buffers = level == Minecraft.getInstance().level ? FxBuffers.BUFFERS : buffers;
-        var left = cam.getLeftVector();
-        var up = cam.getUpVector();
-        var look = cam.getLookVector();
+        ctx.buffers = buffers;
+        var left = cam.leftVector();
+        var up = cam.upVector();
+        var look = cam.forwardVector();
         ctx.leftX = left.x();
         ctx.leftY = left.y();
         ctx.leftZ = left.z();

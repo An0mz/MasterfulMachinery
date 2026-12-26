@@ -18,7 +18,7 @@ import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.recipe.IFocusGroup;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -30,12 +30,12 @@ public class FluidPortIngredient implements IPortIngredient {
     private final AmountRange amount;
     private final Fluid fluid;
     @Getter
-    private final ResourceLocation fluidId;
+    private final Identifier fluidId;
 
-    public FluidPortIngredient(ResourceLocation fluidId, AmountRange amount) {
+    public FluidPortIngredient(Identifier fluidId, AmountRange amount) {
         this.amount = amount;
         this.fluidId = fluidId;
-        fluid = BuiltInRegistries.FLUID.get(fluidId);
+        fluid = BuiltInRegistries.FLUID.getValue(fluidId);
         if (fluid == null) {
             throw new RuntimeException(String.format("Could not find fluid [%s] which is required by an MM recipe", fluidId));
         }
@@ -193,7 +193,7 @@ public class FluidPortIngredient implements IPortIngredient {
     @Override
     public net.minecraft.network.chat.Component displayName() {
         return new net.neoforged.neoforge.fluids.FluidStack(
-                net.minecraft.core.registries.BuiltInRegistries.FLUID.get(getFluidId()), 1).getHoverName();
+                net.minecraft.core.registries.BuiltInRegistries.FLUID.getValue(getFluidId()), 1).getHoverName();
     }
 
     @Override

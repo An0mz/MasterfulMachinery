@@ -15,7 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.level.Level;
@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class EffectStudio {
     private static final int SEARCH_CHUNKS = 6;
 
@@ -49,8 +49,8 @@ public final class EffectStudio {
     private EffectStudio() {
     }
 
-    record Snapshot(List<JsonObject> effects, Map<ResourceLocation, JsonObject> edited, Map<ResourceLocation, JsonObject> originals,
-                    Map<ResourceLocation, double[]> sliders, Map<ResourceLocation, Colors> colors, int selected) {
+    record Snapshot(List<JsonObject> effects, Map<Identifier, JsonObject> edited, Map<Identifier, JsonObject> originals,
+                    Map<Identifier, double[]> sliders, Map<Identifier, Colors> colors, int selected) {
     }
 
     record Colors(@Nullable String idle, @Nullable String working) {
@@ -58,7 +58,7 @@ public final class EffectStudio {
 
     static final class Session {
         final BlockPos controller;
-        final ResourceLocation structure;
+        final Identifier structure;
         final List<JsonObject> effects;
         int selected = -1;
         boolean idle;
@@ -73,14 +73,14 @@ public final class EffectStudio {
         List<EffectVisual> base;
         @Nullable
         List<EffectVisual> combined;
-        final Map<ResourceLocation, JsonObject> edited = new LinkedHashMap<>();
-        final Map<ResourceLocation, JsonObject> originals = new HashMap<>();
-        final Map<ResourceLocation, double[]> sliders = new HashMap<>();
-        final Map<ResourceLocation, Colors> colors = new HashMap<>();
+        final Map<Identifier, JsonObject> edited = new LinkedHashMap<>();
+        final Map<Identifier, JsonObject> originals = new HashMap<>();
+        final Map<Identifier, double[]> sliders = new HashMap<>();
+        final Map<Identifier, Colors> colors = new HashMap<>();
         final List<Snapshot> undo = new ArrayList<>();
         final List<Snapshot> redo = new ArrayList<>();
 
-        Session(BlockPos controller, ResourceLocation structure, List<JsonObject> effects) {
+        Session(BlockPos controller, Identifier structure, List<JsonObject> effects) {
             this.controller = controller;
             this.structure = structure;
             this.effects = effects;
@@ -138,7 +138,7 @@ public final class EffectStudio {
         if (be != null) {
             open(be);
         } else {
-            Minecraft.getInstance().player.displayClientMessage(Component.translatable("gui.mm.effect_studio.no_machine"), true);
+            Minecraft.getInstance().player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.no_machine"));
         }
     }
 
@@ -175,15 +175,15 @@ public final class EffectStudio {
 
     private static void open(MachineControllerBlockEntity be) {
         var mc = Minecraft.getInstance();
-        if (!mc.player.hasPermissions(2)) {
-            mc.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.no_permission"), true);
+        if (!mc.player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) {
+            mc.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.no_permission"));
             return;
         }
         if (be.getStructure() == null || be.getFormedRotation() == null) {
-            mc.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.not_formed"), true);
+            mc.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.not_formed"));
             return;
         }
-        ResourceLocation id = be.getStructure().id();
+        Identifier id = be.getStructure().id();
         boolean same = session != null && session.controller.equals(be.getBlockPos()) && session.structure.equals(id);
         if (!same && session != null && session.unsaved) {
             mc.setScreen(new ConfirmScreen(yes -> {
@@ -217,7 +217,7 @@ public final class EffectStudio {
             String name = path.substring(folder.length() + 1, path.length() - 5);
             try (Reader reader = entry.getValue().openAsReader()) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                FxDefinition.parse(ResourceLocation.fromNamespaceAndPath(entry.getKey().getNamespace(), name), json);
+                FxDefinition.parse(Identifier.fromNamespaceAndPath(entry.getKey().getNamespace(), name), json);
                 json.getAsJsonArray("layers").forEach(JsonElement::getAsJsonObject);
                 result.put(name, json);
             } catch (Exception e) {
@@ -258,7 +258,7 @@ public final class EffectStudio {
                 String name = fileName.substring(0, fileName.length() - 5);
                 try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                     JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                    FxDefinition.parse(ResourceLocation.fromNamespaceAndPath(Ref.ID, "preset"), json);
+                    FxDefinition.parse(Identifier.fromNamespaceAndPath(Ref.ID, "preset"), json);
                     json.getAsJsonArray("layers").forEach(JsonElement::getAsJsonObject);
                     result.put(name, json);
                 } catch (Exception e) {

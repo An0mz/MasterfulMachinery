@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.fluid.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.networklink.NetworkLink;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
@@ -32,14 +33,14 @@ import net.neoforged.neoforge.fluids.FluidUtil;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import org.jetbrains.annotations.Nullable;
 
-public class FluidPortBlock extends Block implements IPortBlock, EntityBlock {
+public class FluidPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
 
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public FluidPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -91,12 +92,9 @@ public class FluidPortBlock extends Block implements IPortBlock, EntityBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean p_60519_) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
-            NetworkLink.beforePortRemoved(level, pos);
-            WorldUtil.scheduleNearbyValidation(sl, pos);
-        }
-        super.onRemove(state, level, pos, newState, p_60519_);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        NetworkLink.beforePortRemoved(level, pos);
+        WorldUtil.scheduleNearbyValidation(level, pos);
     }
 
     /**

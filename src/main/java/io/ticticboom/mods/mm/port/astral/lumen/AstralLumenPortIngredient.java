@@ -19,16 +19,16 @@ import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.recipe.IFocusGroup;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
 public class AstralLumenPortIngredient implements IPortIngredient {
 
     @Getter
-    private final ResourceLocation lumen;
+    private final Identifier lumen;
     private final AmountRange amount;
 
-    public AstralLumenPortIngredient(ResourceLocation lumen, AmountRange amount) {
+    public AstralLumenPortIngredient(Identifier lumen, AmountRange amount) {
         this.lumen = lumen;
         this.amount = amount;
     }

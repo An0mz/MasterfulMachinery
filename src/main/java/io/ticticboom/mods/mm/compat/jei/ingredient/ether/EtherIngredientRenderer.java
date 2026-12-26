@@ -2,10 +2,10 @@ package io.ticticboom.mods.mm.compat.jei.ingredient.ether;
 
 import io.ticticboom.mods.mm.util.NumberText;
 import mezz.jei.api.ingredients.IIngredientRenderer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import org.jetbrains.annotations.NotNull;
@@ -14,16 +14,16 @@ import java.util.List;
 
 public class EtherIngredientRenderer implements IIngredientRenderer<EtherStack> {
 
-    private static final ResourceLocation ICON = ResourceLocation.fromNamespaceAndPath("etheria", "ether_orb");
+    private static final Identifier ICON = Identifier.fromNamespaceAndPath("etheria", "ether_orb");
 
     private ItemStack icon;
 
     @Override
-    public void render(GuiGraphics guiGraphics, @NotNull EtherStack stack) {
+    public void render(GuiGraphicsExtractor guiGraphics, @NotNull EtherStack stack) {
         if (icon == null) {
-            icon = BuiltInRegistries.ITEM.get(ICON).getDefaultInstance();
+            icon = BuiltInRegistries.ITEM.getValue(ICON).getDefaultInstance();
         }
-        guiGraphics.renderFakeItem(icon, 0, 0);
+        guiGraphics.fakeItem(icon, 0, 0);
     }
 
     @SuppressWarnings("removal")

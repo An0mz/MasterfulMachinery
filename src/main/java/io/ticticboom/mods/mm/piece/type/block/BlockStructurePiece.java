@@ -9,7 +9,7 @@ import io.ticticboom.mods.mm.util.WorldUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -20,16 +20,16 @@ import java.util.function.Supplier;
 
 public class BlockStructurePiece extends StructurePiece {
 
-    private final ResourceLocation blockId;
+    private final Identifier blockId;
     private Block block;
 
-    public BlockStructurePiece(ResourceLocation blockId) {
+    public BlockStructurePiece(Identifier blockId) {
         this.blockId = blockId;
     }
 
     @Override
     public void validateSetup(StructurePieceSetupMetadata meta) {
-        block = BuiltInRegistries.BLOCK.get(blockId);
+        block = BuiltInRegistries.BLOCK.getValue(blockId);
         if (block == null) {
             throw new RuntimeException(StructurePieceUtils.errorMessageFor("'block' field is not a valid block id", meta));
         }
@@ -40,7 +40,7 @@ public class BlockStructurePiece extends StructurePiece {
     public boolean formed(Level level, BlockPos pos, StructureModel model) {
         //just in case if block was not initialized yet
         if(block == null) {
-            block = BuiltInRegistries.BLOCK.get(blockId);
+            block = BuiltInRegistries.BLOCK.getValue(blockId);
         }
         return WorldUtil.getBlockState(pos, (ServerLevel) level).is(block);
     }

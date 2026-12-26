@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.astral.lumen.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -24,14 +25,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class AstralLumenPortBlock extends Block implements IPortBlock, EntityBlock {
+public class AstralLumenPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
 
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
 
     public AstralLumenPortBlock(PortModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
     }
@@ -67,11 +68,8 @@ public class AstralLumenPortBlock extends Block implements IPortBlock, EntityBlo
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
-            AstralLumenNetworkFeature.detach(serverLevel, pos);
-        }
-        super.onRemove(state, level, pos, newState, movedByPiston);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        AstralLumenNetworkFeature.detach(level, pos);
     }
 
     @Override

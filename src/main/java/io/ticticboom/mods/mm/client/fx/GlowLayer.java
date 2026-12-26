@@ -4,11 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
@@ -24,7 +24,7 @@ public final class GlowLayer implements FxLayer {
     private static final int MAX_BOXES = 24;
     private static final List<AABB> FULL = List.of(new AABB(0, 0, 0, 1, 1, 1));
 
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final String at;
     private final boolean halo;
     private final boolean outerOnly;
@@ -194,7 +194,7 @@ public final class GlowLayer implements FxLayer {
     }
 
     private RenderType renderType() {
-        return additive ? RenderType.eyes(texture) : RenderType.entityTranslucent(texture);
+        return additive ? FxRenderTypes.additive(texture) : FxRenderTypes.translucent(texture);
     }
 
     private final class Faces implements State {
@@ -280,7 +280,7 @@ public final class GlowLayer implements FxLayer {
             int col = color(a, ctx);
             float v0 = frameV(ctx, 0);
             float height = 1f / frames;
-            int light = LightTexture.FULL_BRIGHT;
+            int light = LightCoordsUtil.FULL_BRIGHT;
             for (double[] q : quads) {
                 double toCamera = (ctx.cameraX - q[15]) * q[12] + (ctx.cameraY - q[16]) * q[13] + (ctx.cameraZ - q[17]) * q[14];
                 if (toCamera <= 0) {
@@ -349,7 +349,7 @@ public final class GlowLayer implements FxLayer {
                         x + lx - ux, y + ly - uy, z + lz - uz, 0, v1,
                         x - lx - ux, y - ly - uy, z - lz - uz, 1, v1,
                         x - lx + ux, y - ly + uy, z - lz + uz, 1, v0,
-                        color(a, ctx), LightTexture.FULL_BRIGHT, -ctx.lookX, -ctx.lookY, -ctx.lookZ, 0, 1, 0);
+                        color(a, ctx), LightCoordsUtil.FULL_BRIGHT, -ctx.lookX, -ctx.lookY, -ctx.lookZ, 0, 1, 0);
             }
         }
     }

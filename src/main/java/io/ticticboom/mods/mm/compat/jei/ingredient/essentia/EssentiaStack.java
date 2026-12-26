@@ -1,9 +1,9 @@
 package io.ticticboom.mods.mm.compat.jei.ingredient.essentia;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public record EssentiaStack(
-        ResourceLocation aspect,
+        Identifier aspect,
         int min,
         int max
 ) {

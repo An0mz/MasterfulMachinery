@@ -6,13 +6,10 @@ import io.ticticboom.mods.mm.client.config.MMConfigClientSetup;
 import io.ticticboom.mods.mm.extra.MMExtraBlockRegistry;
 import io.ticticboom.mods.mm.controller.MMControllerRegistry;
 import io.ticticboom.mods.mm.datagen.DataGenManager;
-import io.ticticboom.mods.mm.datagen.MMRepoType;
-import io.ticticboom.mods.mm.datagen.MMRepositorySource;
 import io.ticticboom.mods.mm.piece.MMStructurePieceRegistry;
 import io.ticticboom.mods.mm.port.MMPortRegistry;
 import io.ticticboom.mods.mm.setup.MMRegisters;
 import io.ticticboom.mods.mm.structure.attachment.MMStructureAttachmentRegistry;
-import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -34,18 +31,8 @@ public class ModRoot {
         MMStructurePieceRegistry.init();
         MMStructureAttachmentRegistry.init();
         DataGenManager.registerDataProviders();
-        registerClientPack(modContainer);
-    }
-
-    private void registerClientPack(ModContainer modContainer) {
-        try {
-            if (FMLEnvironment.dist == Dist.CLIENT) {
-                MMConfigClientSetup.register(modContainer);
-                Minecraft.getInstance().getResourcePackRepository()
-                        .addPackFinder(new MMRepositorySource(MMRepoType.RESOURCES));
-            }
-        } catch (Exception e) {
-            Ref.LOG.error("Could not register the generated resource pack", e);
+        if (FMLEnvironment.getDist() == Dist.CLIENT) {
+            MMConfigClientSetup.register(modContainer);
         }
     }
 }

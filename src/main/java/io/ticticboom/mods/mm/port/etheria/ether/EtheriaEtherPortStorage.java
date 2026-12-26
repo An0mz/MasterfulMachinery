@@ -186,9 +186,9 @@ public class EtheriaEtherPortStorage implements IPortStorage {
 
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
-        stored = Math.min(capacity, tag.getLong("stored"));
+        stored = Math.min(capacity, tag.getLongOr("stored", 0L));
         if (tag.contains("vessel")) {
-            vessel.deserializeNBT(registries, tag.getCompound("vessel"));
+            vessel.deserializeNBT(registries, tag.getCompoundOrEmpty("vessel"));
         }
     }
 

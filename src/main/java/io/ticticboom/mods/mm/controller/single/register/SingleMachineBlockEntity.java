@@ -4,7 +4,6 @@ import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockE
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerMenu;
 import io.ticticboom.mods.mm.controller.single.SingleMachineSlot;
 import io.ticticboom.mods.mm.controller.single.SingleMachines;
-import io.ticticboom.mods.mm.gateway.GatewayChemicalHandler;
 import io.ticticboom.mods.mm.gateway.GatewayEnergyHandler;
 import io.ticticboom.mods.mm.gateway.GatewayFluidHandler;
 import io.ticticboom.mods.mm.gateway.GatewayItemHandler;
@@ -46,7 +45,6 @@ public class SingleMachineBlockEntity extends MachineControllerBlockEntity {
     private final IItemHandler itemHandler = new GatewayItemHandler(() -> inputs, () -> outputs);
     private final IFluidHandler fluidHandler = new GatewayFluidHandler(() -> inputs, () -> outputs);
     private final IEnergyStorage energyHandler = new GatewayEnergyHandler(() -> inputs, () -> outputs);
-    private Object chemicalHandler;
 
     public SingleMachineBlockEntity(ControllerModel model, RegistryGroupHolder groupHolder, BlockPos pos, BlockState state) {
         super(model, groupHolder, pos, state);
@@ -84,13 +82,6 @@ public class SingleMachineBlockEntity extends MachineControllerBlockEntity {
         return energyHandler;
     }
 
-    public Object chemicalHandler() {
-        if (chemicalHandler == null) {
-            chemicalHandler = new GatewayChemicalHandler(() -> inputs, () -> outputs);
-        }
-        return chemicalHandler;
-    }
-
     public void dropContents(Level level, BlockPos pos) {
         for (IPortStorage storage : storages) {
             if (storage instanceof ItemPortStorage items) {
@@ -109,8 +100,8 @@ public class SingleMachineBlockEntity extends MachineControllerBlockEntity {
     }
 
     @Override
-    protected void saveAdditional(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveTag(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveTag(tag, registries);
         var slotsTag = new CompoundTag();
         for (int i = 0; i < slots.size(); i++) {
             slotsTag.put(slots.get(i).id(), storages.get(i).save(new CompoundTag(), registries));
@@ -119,12 +110,12 @@ public class SingleMachineBlockEntity extends MachineControllerBlockEntity {
     }
 
     @Override
-    protected void loadAdditional(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        var slotsTag = tag.getCompound("Slots");
+    protected void loadTag(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadTag(tag, registries);
+        var slotsTag = tag.getCompoundOrEmpty("Slots");
         for (int i = 0; i < slots.size(); i++) {
             if (slotsTag.contains(slots.get(i).id())) {
-                storages.get(i).load(slotsTag.getCompound(slots.get(i).id()), registries);
+                storages.get(i).load(slotsTag.getCompoundOrEmpty(slots.get(i).id()), registries);
             }
         }
     }

@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.gateway;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
 import io.ticticboom.mods.mm.port.IPortStorage;
 import io.ticticboom.mods.mm.port.common.AbstractPortBlockEntity;
@@ -24,7 +25,6 @@ public class InputGatewayBlockEntity extends BlockEntity {
     private final IItemHandler itemHandler = new GatewayItemHandler(this::inputs);
     private final IFluidHandler fluidHandler = new GatewayFluidHandler(this::inputs);
     private final IEnergyStorage energyHandler = new GatewayEnergyHandler(this::inputs);
-    private Object chemicalHandler;
 
     private List<IPortStorage> cachedInputs = List.of();
     private long refreshAt = Long.MIN_VALUE;
@@ -46,13 +46,6 @@ public class InputGatewayBlockEntity extends BlockEntity {
 
     public IEnergyStorage energyHandler() {
         return energyHandler;
-    }
-
-    public Object chemicalHandler() {
-        if (chemicalHandler == null) {
-            chemicalHandler = new GatewayChemicalHandler(this::inputs);
-        }
-        return chemicalHandler;
     }
 
     List<IPortStorage> inputs() {
@@ -115,5 +108,11 @@ public class InputGatewayBlockEntity extends BlockEntity {
             }
         }
         return null;
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        RemovalAwareBlock.notify(level, pos, state);
     }
 }

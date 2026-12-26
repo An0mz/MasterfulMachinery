@@ -4,12 +4,12 @@ import io.ticticboom.mods.mm.port.PortContent;
 import io.ticticboom.mods.mm.recipe.input.consume.ConsumeRecipeIngredientEntry;
 import io.ticticboom.mods.mm.recipe.output.DisplayedOutput;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
-public record RecipeBlockReason(ResourceLocation recipeId, Kind kind, int index) {
+public record RecipeBlockReason(Identifier recipeId, Kind kind, int index) {
 
     public enum Kind {
         CONDITION,
@@ -27,12 +27,12 @@ public record RecipeBlockReason(ResourceLocation recipeId, Kind kind, int index)
 
     @Nullable
     public static RecipeBlockReason load(CompoundTag tag) {
-        var id = ResourceLocation.tryParse(tag.getString("Recipe"));
+        var id = Identifier.tryParse(tag.getStringOr("Recipe", ""));
         if (id == null) {
             return null;
         }
         try {
-            return new RecipeBlockReason(id, Kind.valueOf(tag.getString("Kind").toUpperCase(Locale.ROOT)), tag.getInt("Index"));
+            return new RecipeBlockReason(id, Kind.valueOf(tag.getStringOr("Kind", "").toUpperCase(Locale.ROOT)), tag.getIntOr("Index", 0));
         } catch (IllegalArgumentException e) {
             return null;
         }

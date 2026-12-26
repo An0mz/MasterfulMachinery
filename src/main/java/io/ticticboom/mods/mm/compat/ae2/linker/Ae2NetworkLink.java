@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.compat.ae2.linker;
 
+import io.ticticboom.mods.mm.util.BlockUtils;
 import io.ticticboom.mods.mm.builder.me.MeAccessFactory;
 import io.ticticboom.mods.mm.compat.ae2.Ae2MeAccess;
 import appeng.api.features.GridLinkables;
@@ -28,7 +29,7 @@ public final class Ae2NetworkLink {
     }
 
     public static DeferredHolder<Item, Item> init(IEventBus modBus) {
-        DeferredHolder<Item, Item> linker = MMRegisters.ITEMS.register("network_linker", () -> new LinkerItem(new Item.Properties().stacksTo(1)));
+        DeferredHolder<Item, Item> linker = MMRegisters.ITEMS.register("network_linker", () -> new LinkerItem(BlockUtils.itemProperties("network_linker").stacksTo(1)));
         modBus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(() -> {
             var handler = new LinkerGridLinkable();
             GridLinkables.register(linker.get(), handler);

@@ -13,7 +13,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.RegistryOps;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
@@ -96,13 +96,13 @@ public class ParticleVisual {
     }
 
     @Nullable
-    public ResourceLocation particleTypeId() {
+    public Identifier particleTypeId() {
         String type = particle.isJsonPrimitive() ? particle.getAsString()
                 : particle.isJsonObject() && particle.getAsJsonObject().has("type") ? particle.getAsJsonObject().get("type").getAsString() : null;
-        return type == null ? null : ResourceLocation.tryParse(type);
+        return type == null ? null : Identifier.tryParse(type);
     }
 
-    public void validate(ResourceLocation structureId, StructureLayout layout) {
+    public void validate(Identifier structureId, StructureLayout layout) {
         region.validate(structureId, layout, "particles", "particles");
         var type = particleTypeId();
         if (type == null || !BuiltInRegistries.PARTICLE_TYPE.containsKey(type)) {

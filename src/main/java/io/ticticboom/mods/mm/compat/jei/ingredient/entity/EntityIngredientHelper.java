@@ -5,7 +5,7 @@ import io.ticticboom.mods.mm.compat.jei.ingredient.MMJeiIngredients;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,7 +21,7 @@ public class EntityIngredientHelper implements IIngredientHelper<EntityIngredien
     }
 
     @Override
-    public @NotNull String getUniqueId(@NotNull EntityIngredient ingredient, @NotNull UidContext context) {
+    public @NotNull String getUid(@NotNull EntityIngredient ingredient, @NotNull UidContext context) {
         if (ingredient.group() != null) {
             return "entity/group/" + ingredient.group().serialize();
         }
@@ -32,7 +32,7 @@ public class EntityIngredientHelper implements IIngredientHelper<EntityIngredien
     }
 
     @Override
-    public @NotNull ResourceLocation getResourceLocation(@NotNull EntityIngredient ingredient) {
+    public @NotNull Identifier getIdentifier(@NotNull EntityIngredient ingredient) {
         if (ingredient.group() != null) {
             return Ref.id("entity_group/" + ingredient.group().serialize());
         }

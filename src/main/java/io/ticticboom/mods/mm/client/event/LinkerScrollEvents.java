@@ -8,7 +8,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 @EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class LinkerScrollEvents {
@@ -27,6 +27,6 @@ public final class LinkerScrollEvents {
             return;
         }
         event.setCanceled(true);
-        PacketDistributor.sendToServer(new CycleLinkerModePkt(event.getScrollDeltaY() > 0 ? 1 : -1));
+        ClientPacketDistributor.sendToServer(new CycleLinkerModePkt(event.getScrollDeltaY() > 0 ? 1 : -1));
     }
 }

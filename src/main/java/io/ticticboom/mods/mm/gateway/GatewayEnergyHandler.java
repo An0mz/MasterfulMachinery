@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.gateway;
 
+import io.ticticboom.mods.mm.cap.transfer.JournaledHandler;
+import io.ticticboom.mods.mm.cap.transfer.JournaledGroup;
 import io.ticticboom.mods.mm.cap.MMCapabilities;
 import io.ticticboom.mods.mm.port.IPortStorage;
 import net.neoforged.neoforge.energy.IEnergyStorage;
@@ -7,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
-public class GatewayEnergyHandler implements IEnergyStorage {
+public class GatewayEnergyHandler implements IEnergyStorage, JournaledGroup {
     private final Supplier<List<IPortStorage>> inputs;
     private final Supplier<List<IPortStorage>> outputs;
 
@@ -87,5 +89,10 @@ public class GatewayEnergyHandler implements IEnergyStorage {
     @Override
     public boolean canReceive() {
         return true;
+    }
+
+    @Override
+    public List<JournaledHandler> journaledHandlers() {
+        return JournaledGroup.collect(all());
     }
 }

@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.client.fx;
 
+import io.ticticboom.mods.mm.client.tool.ToolKeys;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.config.MMClientConfig;
@@ -15,10 +16,10 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class FxKeys {
     public static final KeyMapping QUALITY = new KeyMapping("key.mm.effect_quality", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.mm");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, ToolKeys.CATEGORY);
 
     private FxKeys() {
     }
@@ -44,8 +45,8 @@ public final class FxKeys {
                 FxSettings.refresh();
                 var player = Minecraft.getInstance().player;
                 if (player != null) {
-                    player.displayClientMessage(Component.translatable("message.mm.effect_quality",
-                            Component.translatable("config.mm.quality." + next.name().toLowerCase(java.util.Locale.ROOT))), true);
+                    player.sendOverlayMessage(Component.translatable("message.mm.effect_quality",
+                            Component.translatable("config.mm.quality." + next.name().toLowerCase(java.util.Locale.ROOT))));
                 }
             }
         }

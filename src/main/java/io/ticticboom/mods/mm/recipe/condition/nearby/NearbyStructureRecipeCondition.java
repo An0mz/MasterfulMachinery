@@ -6,21 +6,21 @@ import io.ticticboom.mods.mm.recipe.condition.RecipeConditionContext;
 import io.ticticboom.mods.mm.structure.StructureBoost;
 import io.ticticboom.mods.mm.structure.StructureManager;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class NearbyStructureRecipeCondition implements IRecipeCondition {
-    private final ResourceLocation structureId;
+    private final Identifier structureId;
     private final int radius;
     private final int min;
 
-    public NearbyStructureRecipeCondition(ResourceLocation structureId, int radius, int min) {
+    public NearbyStructureRecipeCondition(Identifier structureId, int radius, int min) {
         this.structureId = structureId;
         this.radius = radius;
         this.min = min;
     }
 
     public static IRecipeCondition parse(JsonObject json) {
-        var id = ResourceLocation.tryParse(json.get("structure").getAsString());
+        var id = Identifier.tryParse(json.get("structure").getAsString());
         if (id == null) {
             throw new IllegalArgumentException("Invalid structure id in mm:nearby_structure: " + json.get("structure"));
         }

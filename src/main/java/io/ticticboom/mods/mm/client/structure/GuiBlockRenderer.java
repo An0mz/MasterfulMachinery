@@ -1,40 +1,37 @@
 package io.ticticboom.mods.mm.client.structure;
 
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.ticticboom.mods.mm.piece.modifier.StructurePieceModifier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.CommonColors;
-import net.minecraft.world.level.BlockAndTintGetter;
-import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
-import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Matrix4f;
 
 import java.util.List;
 
-@OnlyIn(Dist.CLIENT)
 public class GuiBlockRenderer {
     private final Block block;
-    private BlockEntityRenderer<BlockEntity> ber;
+    private BlockEntityRenderer<BlockEntity, BlockEntityRenderState> ber;
+    private boolean berBroken;
     private BlockEntity be;
     private BlockState state;
     private final List<StructurePieceModifier> modifiers;
     private final BlockState fixedState;
-    private static Minecraft mc = Minecraft.getInstance();
+    private static final CameraRenderState CAMERA = new CameraRenderState();
     private BlockPos pos;
 
     public GuiBlockRenderer(Block block, List<StructurePieceModifier> modifiers) {
@@ -51,7 +48,6 @@ public class GuiBlockRenderer {
 
     public void setupAt(BlockPos pos) {
         this.pos = pos;
-        blockEntityModelData = null;
         state = fixedState != null ? fixedState : block.defaultBlockState();
         if (block instanceof EntityBlock eb) {
             be = eb.newBlockEntity(pos, state);
@@ -66,70 +62,37 @@ public class GuiBlockRenderer {
     }
 
 
-    private ModelData cachedModelData = ModelData.EMPTY;
-    private int cachedGeneration = -1;
     private boolean modelBroken = false;
-    private ModelData blockEntityModelData;
 
-    private ModelData blockEntityModelData() {
-        if (blockEntityModelData == null) {
-            try {
-                blockEntityModelData = be != null ? be.getModelData() : ModelData.EMPTY;
-            } catch (RuntimeException e) {
-                blockEntityModelData = ModelData.EMPTY;
-            }
+    public void render(PoseStack pose, MultiBufferSource buffers, BlockAndTintGetter world) {
+        if (modelBroken) {
+            return;
         }
-        return blockEntityModelData;
-    }
-
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, AutoTransform mouseTransform) {
-        render(gfx, mouseX, mouseY, mouseTransform, null, 0);
-    }
-
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, AutoTransform mouseTransform, @Nullable BlockAndTintGetter world, int generation) {
-        PoseStack pose = gfx.pose();
         pose.pushPose();
-        pose.mulPose(mouseTransform.getModelTransform());
         pose.translate(pos.getX(), pos.getY(), pos.getZ());
-        BlockRenderDispatcher brd = mc.getBlockRenderer();
-        MultiBufferSource.BufferSource bufferSource = gfx.bufferSource();
-        var model = brd.getBlockModel(state);
-        var modeldata = blockEntityModelData();
-        if (world != null) {
-            if (cachedGeneration != generation) {
-                try {
-                    cachedModelData = model.getModelData(world, pos, state, modeldata);
-                } catch (RuntimeException e) {
-                    cachedModelData = modeldata;
-                }
-                cachedGeneration = generation;
-            }
-            modeldata = cachedModelData;
-        }
-        if (!modelBroken) {
-            try {
-                renderModel(brd, pose, bufferSource, modeldata);
-            } catch (RuntimeException e) {
-                try {
-                    renderModel(brd, pose, bufferSource, ModelData.EMPTY);
-                } catch (RuntimeException e2) {
-                    modelBroken = true;
-                }
-            }
-        }
-
-        if (ber != null) {
-            try {
-                ber.render(be, 1.f, gfx.pose(), bufferSource, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-            } catch (Exception ignored) {
-
-            }
+        try {
+            BlockModels.draw(pose, buffers, world, pos, state);
+        } catch (RuntimeException e) {
+            modelBroken = true;
         }
         pose.popPose();
     }
 
-    private void renderModel(BlockRenderDispatcher brd, PoseStack pose, MultiBufferSource bufferSource, ModelData modeldata) {
-        brd.renderSingleBlock(state, pose, bufferSource, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, modeldata, null);
+    public void submitBlockEntity(PoseStack pose, SubmitNodeCollector collector) {
+        if (ber == null || berBroken) {
+            return;
+        }
+        pose.pushPose();
+        pose.translate(pos.getX(), pos.getY(), pos.getZ());
+        try {
+            var renderState = ber.createRenderState();
+            ber.extractRenderState(be, renderState, 1.f, Vec3.ZERO, null);
+            renderState.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+            ber.submit(renderState, pose, collector, CAMERA);
+        } catch (RuntimeException e) {
+            berBroken = true;
+        }
+        pose.popPose();
     }
 
     public BlockState getState() {
@@ -142,6 +105,6 @@ public class GuiBlockRenderer {
     }
 
     public boolean isOpaqueCube() {
-        return ber == null && state != null && state.isSolidRender(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+        return ber == null && state != null && state.isSolidRender();
     }
 }

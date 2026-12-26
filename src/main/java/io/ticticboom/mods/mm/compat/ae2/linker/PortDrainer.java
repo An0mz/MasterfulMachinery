@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.function.ToIntFunction;
 
 public final class PortDrainer {
-    private static final boolean CHEMICALS = ModList.get().isLoaded("appmek") && ModList.get().isLoaded("mekanism");
 
     private PortDrainer() {
     }
@@ -36,9 +35,6 @@ public final class PortDrainer {
         var fluids = storage.getCapability(MMCapabilities.FLUID);
         if (fluids != null) {
             moved |= drainFluids(fluids, network, source);
-        }
-        if (CHEMICALS) {
-            moved |= ChemicalDrainer.drain(storage, network, source);
         }
         return moved;
     }

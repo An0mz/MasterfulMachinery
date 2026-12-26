@@ -77,11 +77,11 @@ public class ThaumaturgeEssentiaPortBlockEntity extends AbstractPortBlockEntity 
     }
 
     private void pull(ServerLevel server) {
-        var own = storage.getConduit();
+        var own = storage.getTransport();
         int rate = Math.max(1, ((ThaumaturgeEssentiaPortStorageModel) storage.getStorageModel()).transferRate());
         for (Direction side : Direction.values()) {
-            var wanted = own.pull(side);
-            if (!wanted.isActive()) {
+            int suction = own.getSuctionAmount(side);
+            if (suction <= 0) {
                 return;
             }
             var sourcePos = getBlockPos().relative(side);
@@ -89,15 +89,16 @@ public class ThaumaturgeEssentiaPortBlockEntity extends AbstractPortBlockEntity 
                 continue;
             }
             var face = side.getOpposite();
-            var source = EssentiaAccess.conduit(server, sourcePos, face);
-            if (source == null || !source.releasesOn(face) || source.heldAmount(face) <= 0) {
+            var source = EssentiaAccess.transport(server, sourcePos, face);
+            if (source == null || !source.canOutputTo(face) || source.getEssentiaAmount(face) <= 0) {
                 continue;
             }
-            if (wanted.strength() <= source.pull(face).strength() || wanted.strength() < source.pullThreshold()) {
+            if (suction <= source.getSuctionAmount(face) || suction < source.getMinimumSuction()) {
                 continue;
             }
-            var aspect = wanted.aspect() != null ? wanted.aspect() : source.heldAspect(face);
-            if (aspect == null || !wanted.accepts(aspect)) {
+            var wanted = own.getSuctionType(side);
+            var aspect = wanted != null ? wanted : source.getEssentiaType(face);
+            if (aspect == null) {
                 continue;
             }
             EssentiaTransfer.transfer(source, face, own, side, aspect, rate, false);

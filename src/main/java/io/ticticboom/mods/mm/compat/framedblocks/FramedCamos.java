@@ -8,6 +8,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.model.data.ModelData;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -41,6 +42,10 @@ public final class FramedCamos {
         if (loaded()) {
             FramedBlocksCamoApplier.preview(be, camos);
         }
+    }
+
+    public static ModelData previewData(BlockEntity be, @Nullable Level level) {
+        return level != null && loaded() ? FramedBlocksCamoApplier.previewData(be, level) : be.getModelData();
     }
 
     public static boolean apply(Level level, BlockPos pos, Player player, ItemStack stack, FramedCamo camo) {

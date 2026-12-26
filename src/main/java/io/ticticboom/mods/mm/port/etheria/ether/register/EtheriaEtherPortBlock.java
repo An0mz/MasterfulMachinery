@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.port.etheria.ether.register;
 
+import net.minecraft.server.level.ServerLevel;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -23,14 +25,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class EtheriaEtherPortBlock extends Block implements IPortBlock, EntityBlock {
+public class EtheriaEtherPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
 
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
 
     public EtheriaEtherPortBlock(PortModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
     }
@@ -66,14 +68,13 @@ public class EtheriaEtherPortBlock extends Block implements IPortBlock, EntityBl
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof EtheriaEtherPortBlockEntity port) {
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof EtheriaEtherPortBlockEntity port) {
             var stack = port.getEtherStorage().getVessel().getStackInSlot(0);
             if (!stack.isEmpty()) {
                 Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), stack.copy());
             }
         }
-        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Override

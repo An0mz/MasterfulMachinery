@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.setup;
 
+import io.ticticboom.mods.mm.util.BlockUtils;
+import io.ticticboom.mods.mm.gateway.InputGatewayBlockItem;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.InteractionResult;
@@ -47,17 +49,17 @@ public class MMRegisters {
             () -> IMenuTypeExtension.create(MultiblockToolMenu::new));
     public static final DeferredHolder<MenuType<?>, MenuType<SingleMachineMenu>> SINGLE_MACHINE_MENU = MENUS.register("single_machine",
             () -> IMenuTypeExtension.create(SingleMachineMenu::new));
-    public static final DeferredHolder<Item, Item> EFFECT_WAND = ITEMS.register("effect_wand", () -> new Item(new Item.Properties().stacksTo(1)) {
+    public static final DeferredHolder<Item, Item> EFFECT_WAND = ITEMS.register("effect_wand", () -> new Item(BlockUtils.itemProperties("effect_wand").stacksTo(1)) {
         @Override
         public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
-            return InteractionResult.sidedSuccess(context.getLevel().isClientSide());
+            return InteractionResult.SUCCESS;
         }
     });
     public static final DeferredHolder<Item, WrenchItem> WRENCH = ITEMS.register("wrench", WrenchItem::new);
     public static final DeferredHolder<Block, InputGatewayBlock> INPUT_GATEWAY = BLOCKS.register("input_gateway", InputGatewayBlock::new);
-    public static final DeferredHolder<Item, BlockItem> INPUT_GATEWAY_ITEM = ITEMS.register("input_gateway", () -> new BlockItem(INPUT_GATEWAY.get(), new Item.Properties()));
+    public static final DeferredHolder<Item, BlockItem> INPUT_GATEWAY_ITEM = ITEMS.register("input_gateway", () -> new InputGatewayBlockItem(INPUT_GATEWAY.get()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<InputGatewayBlockEntity>> INPUT_GATEWAY_BE = BLOCK_ENTITIES.register("input_gateway",
-            () -> BlockEntityType.Builder.of(InputGatewayBlockEntity::new, INPUT_GATEWAY.get()).build(null));
+            () -> new BlockEntityType<>(InputGatewayBlockEntity::new, INPUT_GATEWAY.get()));
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MM_TAB = TABS.register("mm", () -> CreativeModeTab.builder().title(Component.translatable("tab.mm.main"))
             .icon(() -> BLUEPRINT.get().getDefaultInstance())

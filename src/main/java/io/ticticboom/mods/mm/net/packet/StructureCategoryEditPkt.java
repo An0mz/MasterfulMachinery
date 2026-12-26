@@ -29,8 +29,8 @@ public record StructureCategoryEditPkt(StructureCategories.Action action, String
     public static void handle(StructureCategoryEditPkt packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             ServerPlayer sender = ctx.player() instanceof ServerPlayer sp ? sp : null;
-            if (sender == null || !sender.hasPermissions(2) || !(sender.containerMenu instanceof MultiblockToolMenu)) return;
-            StructureCategories categories = StructureCategories.get(sender.getServer());
+            if (sender == null || !sender.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER) || !(sender.containerMenu instanceof MultiblockToolMenu)) return;
+            StructureCategories categories = StructureCategories.get(sender.level().getServer());
             if (categories.apply(packet.action, packet.target, packet.value)) {
                 PacketDistributor.sendToAllPlayers(new StructureCategoriesSyncPkt(categories.snapshot()));
             }

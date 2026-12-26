@@ -2,7 +2,7 @@ package io.ticticboom.mods.mm.controller.machine.register;
 
 import io.ticticboom.mods.mm.recipe.RecipeModel;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.BitSet;
 import java.util.HashMap;
@@ -13,7 +13,7 @@ import java.util.Set;
 final class RecipeCandidateIndex {
     private final List<RecipeModel> recipes;
     private final RecipeRequirements[] requirements;
-    private final Map<ResourceLocation, int[]> positionsByItem = new HashMap<>();
+    private final Map<Identifier, int[]> positionsByItem = new HashMap<>();
     private final int[] unindexed;
     private final BitSet tested = new BitSet();
     private final BitSet found = new BitSet();
@@ -21,7 +21,7 @@ final class RecipeCandidateIndex {
     RecipeCandidateIndex(List<RecipeModel> recipes) {
         this.recipes = List.copyOf(recipes);
         this.requirements = new RecipeRequirements[this.recipes.size()];
-        Map<ResourceLocation, IntArrayList> byItem = new HashMap<>();
+        Map<Identifier, IntArrayList> byItem = new HashMap<>();
         var none = new IntArrayList();
         for (int i = 0; i < this.recipes.size(); i++) {
             var req = RecipeRequirements.of(this.recipes.get(i));
@@ -29,7 +29,7 @@ final class RecipeCandidateIndex {
             if (req.itemIds().isEmpty()) {
                 none.add(i);
             } else {
-                for (ResourceLocation item : req.itemIds()) {
+                for (Identifier item : req.itemIds()) {
                     byItem.computeIfAbsent(item, k -> new IntArrayList()).add(i);
                 }
             }
@@ -50,10 +50,10 @@ final class RecipeCandidateIndex {
         return requirements[position];
     }
 
-    void collect(Set<ResourceLocation> itemIds, Set<ResourceLocation> fluidIds, boolean hasEnergy, IntArrayList out) {
+    void collect(Set<Identifier> itemIds, Set<Identifier> fluidIds, boolean hasEnergy, IntArrayList out) {
         out.clear();
         collect(unindexed, itemIds, fluidIds, hasEnergy);
-        for (ResourceLocation item : itemIds) {
+        for (Identifier item : itemIds) {
             int[] positions = positionsByItem.get(item);
             if (positions != null) {
                 collect(positions, itemIds, fluidIds, hasEnergy);
@@ -66,9 +66,9 @@ final class RecipeCandidateIndex {
         found.clear();
     }
 
-    void nearMisses(Set<ResourceLocation> itemIds, Set<ResourceLocation> fluidIds, boolean hasEnergy, int limit, IntArrayList out) {
+    void nearMisses(Set<Identifier> itemIds, Set<Identifier> fluidIds, boolean hasEnergy, int limit, IntArrayList out) {
         out.clear();
-        for (ResourceLocation item : itemIds) {
+        for (Identifier item : itemIds) {
             int[] positions = positionsByItem.get(item);
             if (positions == null) {
                 continue;
@@ -89,7 +89,7 @@ final class RecipeCandidateIndex {
         found.clear();
     }
 
-    private void collect(int[] positions, Set<ResourceLocation> itemIds, Set<ResourceLocation> fluidIds, boolean hasEnergy) {
+    private void collect(int[] positions, Set<Identifier> itemIds, Set<Identifier> fluidIds, boolean hasEnergy) {
         for (int position : positions) {
             if (tested.get(position)) {
                 continue;
@@ -101,7 +101,7 @@ final class RecipeCandidateIndex {
         }
     }
 
-    static boolean matches(RecipeRequirements needs, Set<ResourceLocation> itemIds, Set<ResourceLocation> fluidIds, boolean hasEnergy) {
+    static boolean matches(RecipeRequirements needs, Set<Identifier> itemIds, Set<Identifier> fluidIds, boolean hasEnergy) {
         return itemIds.containsAll(needs.itemIds())
                 && fluidIds.containsAll(needs.fluidIds())
                 && (!needs.energy() || hasEnergy);

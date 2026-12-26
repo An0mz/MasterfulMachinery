@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.mekanism.heat.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.PortModel;
@@ -25,14 +26,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
-public class MekanismHeatPortBlock extends Block implements IPortBlock, EntityBlock {
+public class MekanismHeatPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public MekanismHeatPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -74,11 +75,8 @@ public class MekanismHeatPortBlock extends Block implements IPortBlock, EntityBl
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
-            WorldUtil.scheduleNearbyValidation(sl, pos);
-        }
-        super.onRemove(state, level, pos, newState, moving);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        WorldUtil.scheduleNearbyValidation(level, pos);
     }
 
     @Override

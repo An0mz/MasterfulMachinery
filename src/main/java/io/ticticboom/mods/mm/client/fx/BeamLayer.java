@@ -2,15 +2,15 @@ package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public final class BeamLayer implements FxLayer {
     private static final int MAX_SEGMENTS = 64;
 
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final String from;
     private final String to;
     private final FxValue width;
@@ -292,7 +292,7 @@ public final class BeamLayer implements FxLayer {
                 return;
             }
             if (renderType == null) {
-                renderType = additive ? RenderType.eyes(texture) : RenderType.entityTranslucent(texture);
+                renderType = additive ? FxRenderTypes.additive(texture) : FxRenderTypes.translucent(texture);
             }
             VertexConsumer vc = ctx.buffers.getBuffer(renderType);
             double base = Math.floor(ctx.time * scroll / textureLength);
@@ -302,7 +302,7 @@ public final class BeamLayer implements FxLayer {
                 }
                 double flick = flicker > 0 ? 1 - flicker * FxNoise.value(ctx.time * 18 + beam.phase * 10, beam.seed) : 1;
                 double bw = Math.max(0, w * (1 + pulse * Math.sin(ctx.time * pulseSpeed * Math.PI * 2 + beam.phase)));
-                int light = glow || additive ? LightTexture.FULL_BRIGHT
+                int light = glow || additive ? LightCoordsUtil.FULL_BRIGHT
                         : ctx.light(beam.ax + beam.dx * 0.5, beam.ay + beam.dy * 0.5, beam.az + beam.dz * 0.5);
                 int al = (int) (255 * FxNoise.clamp(a * flick));
                 int tint = FxColor.pick(portColor, color, ctx);

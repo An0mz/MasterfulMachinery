@@ -1,5 +1,9 @@
 package io.ticticboom.mods.mm.structure;
 
+import io.ticticboom.mods.mm.event.ReloadWork;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.resources.FileToIdConverter;
+import net.minecraft.util.ExtraCodecs;
 import io.ticticboom.mods.mm.controller.single.SingleMachines;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -8,7 +12,7 @@ import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.compat.interop.MMInteropManager;
 import io.ticticboom.mods.mm.setup.MMRegisters;
 import io.ticticboom.mods.mm.structure.attachment.visuals.EffectVisual;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -24,17 +28,17 @@ import java.util.Map;
 // No @EventBusSubscriber here: this class has no @SubscribeEvent methods and never did. Forge
 // ignored the empty annotation, NeoForge rejects it outright. It is registered as a reload
 // listener from ForgeEventsListener.registerReloadListeners instead.
-public class StructureManager extends SimpleJsonResourceReloadListener {
+public class StructureManager extends SimpleJsonResourceReloadListener<JsonElement> {
 
     public StructureManager() {
-        super(Ref.GSON, "mm/structures");
+        super(ExtraCodecs.JSON, FileToIdConverter.json("mm/structures"));
     }
 
-    public static final Map<ResourceLocation, StructureModel> STRUCTURES = new HashMap<>();
-    public static final Map<ResourceLocation, ItemStack> STRUCTURE_BLUEPRINTS = new HashMap<>();
-    public static final Map<ResourceLocation, List<StructureModel>> STRUCTURES_BY_CONTROLLER = new HashMap<>();
+    public static final Map<Identifier, StructureModel> STRUCTURES = new HashMap<>();
+    public static final Map<Identifier, ItemStack> STRUCTURE_BLUEPRINTS = new HashMap<>();
+    public static final Map<Identifier, List<StructureModel>> STRUCTURES_BY_CONTROLLER = new HashMap<>();
 
-    public static List<StructureModel> getStructuresForController(ResourceLocation controllerId) {
+    public static List<StructureModel> getStructuresForController(Identifier controllerId) {
         if (controllerId == null) return List.of();
         var list = STRUCTURES_BY_CONTROLLER.get(controllerId);
         if (list == null) return List.of();
@@ -54,24 +58,24 @@ public class StructureManager extends SimpleJsonResourceReloadListener {
     }
 
     @Override
-    protected void apply(@NotNull Map<ResourceLocation, JsonElement> jsons, @NotNull ResourceManager resourceManager, ProfilerFiller profilerFiller) {
+    protected void apply(@NotNull Map<Identifier, JsonElement> jsons, @NotNull ResourceManager resourceManager, ProfilerFiller profilerFiller) {
         profilerFiller.push("MM Structures");
-        var bindings = new HashMap<ResourceLocation, JsonElement>();
-        scanDirectory(resourceManager, "mm/structure_effects", Ref.GSON, bindings);
-        receiveStructures(jsons, effectBindings(bindings), true);
+        var bindings = new HashMap<Identifier, JsonElement>();
+        scanDirectory(resourceManager, FileToIdConverter.json("mm/structure_effects"), JsonOps.INSTANCE, ExtraCodecs.JSON, bindings);
+        ReloadWork.whenItemsReady(Ref.id("structures"), () -> receiveStructures(jsons, effectBindings(bindings), true));
         profilerFiller.pop();
     }
 
-    public static void receiveStructures(Map<ResourceLocation, JsonElement> jsons) {
+    public static void receiveStructures(Map<Identifier, JsonElement> jsons) {
         receiveStructures(jsons, Map.of(), false);
     }
 
-    private static Map<ResourceLocation, JsonObject> effectBindings(Map<ResourceLocation, JsonElement> files) {
-        var result = new HashMap<ResourceLocation, JsonObject>();
+    private static Map<Identifier, JsonObject> effectBindings(Map<Identifier, JsonElement> files) {
+        var result = new HashMap<Identifier, JsonObject>();
         for (var entry : files.entrySet()) {
             try {
                 var json = entry.getValue().getAsJsonObject();
-                var structure = ResourceLocation.parse(json.get("structure").getAsString());
+                var structure = Identifier.parse(json.get("structure").getAsString());
                 var binding = result.computeIfAbsent(structure, x -> {
                     var created = new JsonObject();
                     created.add("effects", new JsonArray());
@@ -98,7 +102,7 @@ public class StructureManager extends SimpleJsonResourceReloadListener {
         return result;
     }
 
-    private static StructureModel withEffects(StructureModel model, Map<ResourceLocation, JsonObject> bindings) {
+    private static StructureModel withEffects(StructureModel model, Map<Identifier, JsonObject> bindings) {
         var binding = bindings.get(model.id());
         if (binding == null) {
             return model;
@@ -122,7 +126,7 @@ public class StructureManager extends SimpleJsonResourceReloadListener {
         }
     }
 
-    private static void receiveStructures(Map<ResourceLocation, JsonElement> jsons, Map<ResourceLocation, JsonObject> bindings, boolean server) {
+    private static void receiveStructures(Map<Identifier, JsonElement> jsons, Map<Identifier, JsonObject> bindings, boolean server) {
         STRUCTURES.clear();
         STRUCTURES_BY_CONTROLLER.clear();
         try {
@@ -130,7 +134,7 @@ public class StructureManager extends SimpleJsonResourceReloadListener {
             // Parsed independently for the same reason as recipes: one structure referencing a
             // port from an uninstalled integration mod should not make the world unloadable.
             int skipped = 0;
-            for (Map.Entry<ResourceLocation, JsonElement> entry : jsons.entrySet()) {
+            for (Map.Entry<Identifier, JsonElement> entry : jsons.entrySet()) {
                 if (SingleMachines.isImplicitStructure(entry.getKey())) {
                     continue;
                 }
@@ -157,7 +161,7 @@ public class StructureManager extends SimpleJsonResourceReloadListener {
                 }
                 Ref.LCTX.pop();
             }
-            for (ResourceLocation id : bindings.keySet()) {
+            for (Identifier id : bindings.keySet()) {
                 if (!STRUCTURES.containsKey(id)) {
                     Ref.LOG.warn("Structure effects name a structure that does not exist: {}", id);
                 }
@@ -175,15 +179,15 @@ public class StructureManager extends SimpleJsonResourceReloadListener {
         return STRUCTURES.values().stream().filter(s -> !SingleMachines.isImplicitStructure(s.id())).toList();
     }
 
-    private static void storeStructure(ResourceLocation id, StructureModel structure) {
+    private static void storeStructure(Identifier id, StructureModel structure) {
         STRUCTURES.put(id, structure);
         STRUCTURE_BLUEPRINTS.put(id, MMRegisters.BLUEPRINT.get().getStructureInstance(id));
-        for (ResourceLocation controllerId : structure.controllerIds().getIds()) {
+        for (Identifier controllerId : structure.controllerIds().getIds()) {
             indexByController(controllerId, structure);
         }
     }
 
-    private static void indexByController(ResourceLocation controllerId, StructureModel structure) {
+    private static void indexByController(Identifier controllerId, StructureModel structure) {
         var list = STRUCTURES_BY_CONTROLLER.computeIfAbsent(controllerId, x -> new ArrayList<>());
         list.removeIf(existing -> existing.id().equals(structure.id()));
         list.add(structure);

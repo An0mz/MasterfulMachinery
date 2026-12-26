@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.client.structure;
 
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Setter;
 import org.joml.Vector4f;
 import org.joml.Matrix4f;
@@ -7,13 +9,11 @@ import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.level.BlockAndTintGetter;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.function.Supplier;
 import io.ticticboom.mods.mm.builder.structure.BuildableStructure;
-import io.ticticboom.mods.mm.client.RenderUtil;
 import io.ticticboom.mods.mm.client.blueprint.state.BlueprintStructureViewState;
 import io.ticticboom.mods.mm.client.gui.util.GuiPos;
 import io.ticticboom.mods.mm.structure.StructureManager;
@@ -25,7 +25,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import lombok.Getter;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
@@ -57,7 +57,6 @@ public class GuiStructureRenderer {
     private final GuiRenderEnvSetup renderSetup = new GuiRenderEnvSetup();
     private final StructureRenderYSliceProcessor ySliceProcessor = new StructureRenderYSliceProcessor();
     private final GuiStructureLevel previewWorld = new GuiStructureLevel();
-    private int worldGeneration = 0;
     private boolean previewWorldDirty = true;
 
     private float boundingRadius = 1;
@@ -218,11 +217,11 @@ public class GuiStructureRenderer {
         }
     }
 
-    public void render(GuiGraphics gfx, int mouseX, int mouseY) {
+    public void render(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         render(gfx, mouseX, mouseY, true);
     }
 
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, boolean overView) {
+    public void render(GuiGraphicsExtractor gfx, int mouseX, int mouseY, boolean overView) {
         if (shouldEnsureValidated) {
             StructureManager.validateAllPieces();
             shouldEnsureValidated = false;
@@ -236,33 +235,41 @@ public class GuiStructureRenderer {
 
         viewTransform.run(mouseX, mouseY, overView);
         updatePreviewWorld();
+        GuiPos viewport = renderSetup.getViewportPos();
+        if (viewport.w() <= 0 || viewport.h() <= 0) {
+            return;
+        }
+        Matrix4f view;
         if (viewTransform.isStudio()) {
             viewTransform.placeCamera(boundingRadius);
-            renderSetup.preRenderCamera(viewTransform.cameraView());
+            view = viewTransform.cameraView();
         } else {
-            renderSetup.preRender((float) viewTransform.getYRotation(), (float) viewTransform.getXRotation(), boundingRadius, viewTransform.getViewTransform());
+            view = renderSetup.orbitView((float) viewTransform.getYRotation(), (float) viewTransform.getXRotation(), boundingRadius, viewTransform.getViewTransform());
         }
-        for (PositionedCyclingBlockRenderer part : parts) {
-            if (!canRenderPart(part)) {
-                continue;
-            }
-            GuiBlockRenderer next = part.part.next();
-            next.render(gfx, mouseX, mouseY, viewTransform, previewWorld, worldGeneration);
-        }
-        var model = new Matrix4f(gfx.pose().last().pose()).mul(viewTransform.getModelTransform());
-        var modelView = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(model);
-        lastMatrix.set(RenderSystem.getProjectionMatrix()).mul(modelView);
+        var model = viewTransform.getModelTransform();
+        renderSetup.projection(false).mul(view, lastMatrix).mul(model);
         rendered = true;
-        if (overlay != null) {
-            gfx.bufferSource().endBatch();
-            gfx.pose().pushPose();
-            gfx.pose().mulPose(viewTransform.getModelTransform());
-            overlay.render(gfx.pose(), gfx.bufferSource(), modelView);
-            gfx.pose().popPose();
+        gfx.submitPictureInPictureRenderState(StructurePreviewState.of(this, renderSetup.projection(RenderSystem.getDevice().isZZeroToOne()),
+                view, model, viewport, gfx.peekScissorStack()));
+    }
+
+    void draw(PoseStack pose, MultiBufferSource.BufferSource buffers, Matrix4f modelView) {
+        for (PositionedCyclingBlockRenderer part : parts) {
+            if (canRenderPart(part)) {
+                part.part.next().render(pose, buffers, previewWorld);
+            }
         }
-        gfx.bufferSource().endBatch();
-        renderSetup.postRender();
-        RenderUtil.resetViewport();
+        var features = Minecraft.getInstance().gameRenderer.getFeatureRenderDispatcher();
+        for (PositionedCyclingBlockRenderer part : parts) {
+            if (canRenderPart(part)) {
+                part.part.next().submitBlockEntity(pose, features.getSubmitNodeStorage());
+            }
+        }
+        features.renderAllFeatures();
+        buffers.endBatch();
+        if (overlay != null) {
+            overlay.render(pose, buffers, modelView);
+        }
     }
 
     private void updatePreviewWorld() {
@@ -282,7 +289,6 @@ public class GuiStructureRenderer {
             GuiBlockRenderer block = part.part.next();
             previewWorld.put(part.pos, block.getState(), block.getBlockEntity());
         }
-        worldGeneration++;
     }
 
     public void setStudio(boolean studio) {

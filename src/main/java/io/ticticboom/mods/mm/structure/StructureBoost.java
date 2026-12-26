@@ -2,12 +2,12 @@ package io.ticticboom.mods.mm.structure;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public record StructureBoost(ResourceLocation structureId, int radius, double speed, int max) {
+public record StructureBoost(Identifier structureId, int radius, double speed, int max) {
 
     public static final int DEFAULT_RADIUS = 16;
 
@@ -23,7 +23,7 @@ public record StructureBoost(ResourceLocation structureId, int radius, double sp
     }
 
     public static StructureBoost parse(JsonObject json) {
-        var id = ResourceLocation.tryParse(json.get("structure").getAsString());
+        var id = Identifier.tryParse(json.get("structure").getAsString());
         if (id == null) {
             throw new IllegalArgumentException("Invalid structure id in boost: " + json.get("structure"));
         }

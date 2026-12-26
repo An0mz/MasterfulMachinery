@@ -1,5 +1,8 @@
 package io.ticticboom.mods.mm.controller.machine.register;
 
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import io.ticticboom.mods.mm.controller.single.register.SingleMachineBlockEntity;
 import io.ticticboom.mods.mm.net.packet.OpenMachineScreenPkt;
 import io.ticticboom.mods.mm.client.builder.AssemblyScreen;
@@ -27,9 +30,9 @@ import io.ticticboom.mods.mm.recipe.output.DisplayedOutput;
 import io.ticticboom.mods.mm.util.ChanceUtils;
 import io.ticticboom.mods.mm.util.WidgetUtils;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -48,7 +51,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -61,9 +64,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MachineControllerScreen extends AbstractContainerScreen<MachineControllerMenu> {
-    private static final int TEXT = 0xDDDDDD;
-    private static final int BLOCKED = 0xFFAA00;
-    private static final int LABEL = 0x8A8A8A;
+    private static final int TEXT = 0xFFDDDDDD;
+    private static final int BLOCKED = 0xFFFFAA00;
+    private static final int LABEL = 0xFF8A8A8A;
     private static final int DIVIDER = 0xFF3A3A3A;
     private static final int LEFT = 10;
     private static final int VALUE_X = 80;
@@ -106,7 +109,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
     private static final Pattern TIER = Pattern.compile("(?i)\\s*\\b(?:tier|level|lvl|mk)\\s*[.:#-]?\\s*(\\d+(?:[.,]\\d+)?|[ivx]+)\\b");
 
     private enum Status {
-        NOT_FORMED(0xFF5555), PAUSED(0xFFAA00), RUNNING(0x55FF55), STALLED(0xFF8844), IDLE(0xE0C050);
+        NOT_FORMED(0xFFFF5555), PAUSED(0xFFFFAA00), RUNNING(0xFF55FF55), STALLED(0xFFFF8844), IDLE(0xFFE0C050);
 
         final int color;
 
@@ -207,7 +210,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         }
     }
 
-    private void drawBackground(GuiGraphics gfx) {
+    private void drawBackground(GuiGraphicsExtractor gfx) {
         var texture = Ref.UiTextures.GUI_LARGE;
         int x = this.leftPos;
         int y = this.topPos;
@@ -215,7 +218,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         gfx.fill(x + FRAME, y + FRAME, x + imageWidth - FRAME, y + imageHeight - FRAME_BOTTOM, GREY);
         NineSliceUtil.blitNineSliced(gfx, texture, x + FRAME, y + FRAME, imageWidth - 2 * FRAME, panelBottom - FRAME + 1, 2, 2, 2, 2, 162, 121, 6, 6, 256, 256);
         gfx.fill(x + FRAME + 2, y + FRAME + 2, x + imageWidth - FRAME - 2, y + panelBottom - 1, PANEL);
-        gfx.blit(texture, x + inventoryX, y + inventoryY, 6, 139, INVENTORY_WIDTH, INVENTORY_HEIGHT);
+        gfx.blit(RenderPipelines.GUI_TEXTURED, texture, x + inventoryX, y + inventoryY, 6, 139, INVENTORY_WIDTH, INVENTORY_HEIGHT, 256, 256);
     }
 
     private List<ControllerPortList.Entry> slotEntries() {
@@ -235,7 +238,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return MMConfigSetup.CLIENT.bigControllerScreen.get();
     }
 
-    private void drawButtonFrame(GuiGraphics gfx, int bx, int by, int w, int h, boolean hovered) {
+    private void drawButtonFrame(GuiGraphicsExtractor gfx, int bx, int by, int w, int h, boolean hovered) {
         var texture = hovered ? Ref.UiTextures.BUTTON_PRESSED : Ref.UiTextures.BUTTON_ACTIVE;
         NineSliceUtil.blitNineSliced(gfx, texture, bx, by, w, h, 2, 2, 2, 2, 16, 16, 0, 0, 16, 16);
     }
@@ -244,7 +247,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return WidgetUtils.isPointerWithinSized((int) mouseX, (int) mouseY, this.leftPos + sizeBtnX, this.topPos + PAGE_BTN_Y, PAGE_BTN, PAGE_BTN);
     }
 
-    private void drawSizeButton(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawSizeButton(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         int bx = this.leftPos + sizeBtnX;
         int by = this.topPos + PAGE_BTN_Y;
         drawButtonFrame(gfx, bx, by, PAGE_BTN, PAGE_BTN, isOnSizeButton(mouseX, mouseY));
@@ -263,7 +266,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return WidgetUtils.isPointerWithinSized((int) mouseX, (int) mouseY, this.leftPos + assembleBtnX, this.topPos + PAGE_BTN_Y, PAGE_BTN, PAGE_BTN);
     }
 
-    private void drawAssembleButton(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawAssembleButton(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         int bx = this.leftPos + assembleBtnX;
         int by = this.topPos + PAGE_BTN_Y;
         drawButtonFrame(gfx, bx, by, PAGE_BTN, PAGE_BTN, isOnAssembleButton(mouseX, mouseY));
@@ -274,14 +277,14 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         MMConfigSetup.CLIENT.bigControllerScreen.set(!bigScreen());
         MMConfigSetup.CLIENT.bigControllerScreen.save();
         if (nameBox != null) finishRename(true);
-        init(this.minecraft, this.width, this.height);
+        init(this.width, this.height);
     }
 
     private boolean isOnPageButton(double mouseX, double mouseY) {
         return !wide && WidgetUtils.isPointerWithinSized((int) mouseX, (int) mouseY, this.leftPos + pageBtnX, this.topPos + PAGE_BTN_Y, PAGE_BTN, PAGE_BTN);
     }
 
-    private void drawPageButton(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawPageButton(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         if (wide) return;
         int bx = this.leftPos + pageBtnX;
         int by = this.topPos + PAGE_BTN_Y;
@@ -298,13 +301,13 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return !wide && page != 0;
     }
 
-    private static void drawSmallItem(GuiGraphics gfx, ItemStack stack, int x, int y, int size) {
+    private static void drawSmallItem(GuiGraphicsExtractor gfx, ItemStack stack, int x, int y, int size) {
         var pose = gfx.pose();
-        pose.pushPose();
-        pose.translate(x, y, 0);
-        pose.scale(size / 16f, size / 16f, 1);
-        gfx.renderItem(stack, 0, 0);
-        pose.popPose();
+        pose.pushMatrix();
+        pose.translate(x, y);
+        pose.scale(size / 16f, size / 16f);
+        gfx.item(stack, 0, 0);
+        pose.popMatrix();
     }
 
     private record Shown(int x, int y, PortContent content, boolean input, double chance) {
@@ -418,17 +421,17 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return new Preview(slots, top, height, arrowX, y + (lines * SLOT_STEP - 1 - 17) / 2);
     }
 
-    private void drawPreview(GuiGraphics gfx) {
+    private void drawPreview(GuiGraphicsExtractor gfx) {
         var preview = preview();
         if (preview.slots().isEmpty()) return;
         int x = this.leftPos;
         int y = this.topPos;
         gfx.fill(x + LEFT, y + preview.top(), x + infoRight, y + preview.top() + preview.height(), GREY);
         for (Shown s : preview.slots()) {
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, x + s.x(), y + s.y(), 0, 26, 18, 18);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + s.x(), y + s.y(), 0, 26, 18, 18, 256, 256);
             PortContentIcon.draw(gfx, s.content(), x + s.x(), y + s.y());
         }
-        gfx.blit(Ref.UiTextures.SLOT_PARTS, x + preview.arrowX(), y + preview.arrowY(), 26, 0, 24, 17);
+        gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + preview.arrowX(), y + preview.arrowY(), 26, 0, 24, 17, 256, 256);
     }
 
     private static int pages(int count, int perPage) {
@@ -446,7 +449,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         }
     }
 
-    private void drawPageTrack(GuiGraphics gfx, int x, int width, int pages) {
+    private void drawPageTrack(GuiGraphicsExtractor gfx, int x, int width, int pages) {
         if (pages <= 1) return;
         int y = this.topPos + RECIPE_Y + 20;
         gfx.fill(x, y, x + width, y + 1, 0xFF333333);
@@ -476,7 +479,8 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
     }
 
     @Override
-    protected void renderBg(GuiGraphics gfx, float partialTick, int mouseX, int mouseY) {
+    public void extractBackground(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(gfx, mouseX, mouseY, partialTick);
         drawBackground(gfx);
         drawPageButton(gfx, mouseX, mouseY);
         drawSizeButton(gfx, mouseX, mouseY);
@@ -495,32 +499,32 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
 
         if (showsDiagnosis()) {
             var first = menu.getDiagnosis().missing().get(0);
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, x + LEFT, y + RECIPE_Y, 0, 26, 18, 18);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + LEFT, y + RECIPE_Y, 0, 26, 18, 18, 256, 256);
             if (!first.icon().isEmpty()) {
-                gfx.renderItem(first.icon(), x + LEFT + 1, y + RECIPE_Y + 1);
+                gfx.item(first.icon(), x + LEFT + 1, y + RECIPE_Y + 1);
             }
         }
 
         var blocked = rowBlockReason();
         var blockedContent = blocked == null ? null : blocked.content();
         if (blockedContent != null) {
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, x + LEFT, y + RECIPE_Y, 0, 26, 18, 18);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + LEFT, y + RECIPE_Y, 0, 26, 18, 18, 256, 256);
             PortContentIcon.draw(gfx, blockedContent, x + LEFT, y + RECIPE_Y);
         }
 
         var row = recipeRow();
         if (!row.slots().isEmpty()) {
             for (Shown s : row.slots()) {
-                gfx.blit(Ref.UiTextures.SLOT_PARTS, x + s.x(), y + s.y(), 0, 26, 18, 18);
+                gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, x + s.x(), y + s.y(), 0, 26, 18, 18, 256, 256);
                 PortContentIcon.draw(gfx, s.content(), x + s.x(), y + s.y());
             }
             drawPageTrack(gfx, x + LEFT, maxInputs * SLOT_STEP - 1, row.inputPages());
             drawPageTrack(gfx, x + row.outputX(), row.outputWidth(), row.outputPages());
             int ax = x + row.arrowX();
             int ay = y + RECIPE_Y;
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, ax, ay, 26, 0, 24, 17);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, ax, ay, 26, 0, 24, 17, 256, 256);
             int filled = (int) Math.round(24 * progress());
-            gfx.blit(Ref.UiTextures.SLOT_PARTS, ax, ay, 26, 17, filled, 17);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, Ref.UiTextures.SLOT_PARTS, ax, ay, 26, 17, filled, 17, 256, 256);
         }
 
         int by = y + rowY(Row.REDSTONE) - 2;
@@ -570,7 +574,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return rowY(shown.get(shown.size() - 1)) + ROW_STEP + 8;
     }
 
-    private void drawProgressBar(GuiGraphics gfx) {
+    private void drawProgressBar(GuiGraphicsExtractor gfx) {
         if (shownRecipe() == null) return;
         int bx = this.leftPos + LEFT;
         int by = this.topPos + progressY() + 11;
@@ -580,7 +584,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         gfx.fill(bx + 1, by + 1, bx + 1 + (int) Math.round((bw - 2) * progress()), by + 5, 0xFF000000 | Status.RUNNING.color);
     }
 
-    private void drawProgressText(GuiGraphics gfx) {
+    private void drawProgressText(GuiGraphicsExtractor gfx) {
         RecipeModel recipe = shownRecipe();
         if (recipe == null) return;
         int y = progressY();
@@ -591,9 +595,9 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
     }
 
     @Override
-    protected void renderLabels(GuiGraphics gfx, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         if (nameBox == null) {
-            drawClipped(gfx, be.getName(), LEFT, NAME_Y, nameWidth(), 0xFFFFFF);
+            drawClipped(gfx, be.getName(), LEFT, NAME_Y, nameWidth(), 0xFFFFFFFF);
         }
         if (onPortsPage()) {
             return;
@@ -625,7 +629,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
             drawClipped(gfx, BlockReasonText.title(blocked), textX, RECIPE_Y, right - textX, BLOCKED);
             drawClipped(gfx, BlockReasonText.detail(blocked), textX, RECIPE_Y + 10, right - textX, TEXT);
         } else if (recipe.slots().isEmpty()) {
-            gfx.drawString(this.font, Component.translatable("gui.mm.controller.recipe.none"), LEFT, RECIPE_Y + 5, LABEL, false);
+            gfx.text(this.font, Component.translatable("gui.mm.controller.recipe.none"), LEFT, RECIPE_Y + 5, LABEL, false);
         } else {
             int percent = (int) Math.floor(progress() * 100);
             drawClipped(gfx, Component.literal(percent + "%"), recipe.percentX(), RECIPE_Y + 5, right - recipe.percentX(), TEXT);
@@ -642,13 +646,13 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
             boolean hasTier = tier.find();
             String baseName = hasTier ? (name.substring(0, tier.start()) + name.substring(tier.end())).trim() : name;
             drawClipped(gfx, Component.literal(baseName), VALUE_X, rowY(Row.STRUCTURE), valueRight - VALUE_X, TEXT);
-            gfx.drawString(this.font, hasTier ? tier.group(1) : "-", VALUE_X, rowY(Row.TIER), hasTier ? TEXT : LABEL, false);
+            gfx.text(this.font, hasTier ? tier.group(1) : "-", VALUE_X, rowY(Row.TIER), hasTier ? TEXT : LABEL, false);
             drawClipped(gfx, Component.translatable("gui.mm.controller.parallel.value", be.getActiveRecipeCount(), be.getDisplayedParallelLimit()),
                     VALUE_X, rowY(Row.PARALLEL), valueRight - VALUE_X, TEXT);
         } else {
             drawClipped(gfx, Component.translatable("gui.mm.controller.not_formed"), VALUE_X, rowY(Row.STRUCTURE), valueRight - VALUE_X, Status.NOT_FORMED.color);
-            gfx.drawString(this.font, "-", VALUE_X, rowY(Row.TIER), LABEL, false);
-            gfx.drawString(this.font, "-", VALUE_X, rowY(Row.PARALLEL), LABEL, false);
+            gfx.text(this.font, "-", VALUE_X, rowY(Row.TIER), LABEL, false);
+            gfx.text(this.font, "-", VALUE_X, rowY(Row.PARALLEL), LABEL, false);
         }
         drawClipped(gfx, Component.translatable("gui.mm.controller.redstone." + redstoneMode()),
                 VALUE_X + 12, rowY(Row.REDSTONE), valueRight - VALUE_X - 14, TEXT);
@@ -749,7 +753,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         }
         int next = Math.floorMod(index + 1 + step, recipes.size() + 1) - 1;
         String id = next < 0 ? "" : recipes.get(next).id().toString();
-        PacketDistributor.sendToServer(new SelectRecipePkt(be.getBlockPos(), id));
+        ClientPacketDistributor.sendToServer(new SelectRecipePkt(be.getBlockPos(), id));
     }
 
     @Nullable
@@ -822,9 +826,9 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         return lines;
     }
 
-    private void drawClipped(GuiGraphics gfx, Component text, int x, int y, int maxWidth, int color) {
+    private void drawClipped(GuiGraphicsExtractor gfx, Component text, int x, int y, int maxWidth, int color) {
         var clipped = this.font.ellipsize(text, maxWidth);
-        gfx.drawString(this.font, Language.getInstance().getVisualOrder(clipped), x, y, color, false);
+        gfx.text(this.font, Language.getInstance().getVisualOrder(clipped), x, y, color, false);
     }
 
     private String redstoneMode() {
@@ -836,10 +840,9 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
     }
 
     @Override
-    public void render(@NotNull GuiGraphics gfx, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(@NotNull GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partial) {
         advanceCycle(mouseX, mouseY);
-        super.render(gfx, mouseX, mouseY, partial);
-        renderTooltip(gfx, mouseX, mouseY);
+        super.extractRenderState(gfx, mouseX, mouseY, partial);
 
         Shown hovered = hoveredSlot(mouseX, mouseY);
         if (hovered != null) {
@@ -854,15 +857,15 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
             if (JEI && JeiRecipeLookup.canShow(content)) {
                 lines.add(Component.translatable("gui.mm.controller.recipe.jei").withStyle(ChatFormatting.YELLOW));
             }
-            gfx.renderComponentTooltip(this.font, lines, mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, lines, mouseX, mouseY);
             return;
         }
         if (isOnAssembleButton(mouseX, mouseY)) {
-            gfx.renderComponentTooltip(this.font, List.of(Component.translatable(single ? "gui.mm.single.slots" : "gui.mm.controller.assemble")), mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, List.of(Component.translatable(single ? "gui.mm.single.slots" : "gui.mm.controller.assemble")), mouseX, mouseY);
             return;
         }
         if (isOnSizeButton(mouseX, mouseY)) {
-            gfx.renderComponentTooltip(this.font, List.of(Component.translatable(bigScreen() ? "gui.mm.controller.size.small" : "gui.mm.controller.size.big")),
+            gfx.setComponentTooltipForNextFrame(this.font, List.of(Component.translatable(bigScreen() ? "gui.mm.controller.size.small" : "gui.mm.controller.size.big")),
                     mouseX, mouseY);
             return;
         }
@@ -872,7 +875,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
                 case 1 -> "gui.mm.controller.page.outputs";
                 default -> "gui.mm.controller.page.status";
             };
-            gfx.renderComponentTooltip(this.font, List.of(Component.translatable(next)), mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, List.of(Component.translatable(next)), mouseX, mouseY);
             return;
         }
         List<Component> tooltip = onPortsPage() ? portList.tooltip(this.font, be.getLevel(), mouseX, mouseY) : rowTooltip(mouseX, mouseY);
@@ -881,7 +884,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
             if (tooltip == null) tooltip = outputList.tooltip(this.font, be.getLevel(), mouseX, mouseY);
         }
         if (tooltip != null) {
-            gfx.renderComponentTooltip(this.font, tooltip, mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
         }
     }
 
@@ -962,7 +965,7 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
                     if (link != null) {
                         lines.add(Component.translatable("gui.mm.controller.link.owner", link.ownerName()).withStyle(ChatFormatting.WHITE));
                         lines.add(Component.translatable("gui.mm.controller.link.network", link.network().pos().toShortString(),
-                                link.network().dimension().location().getPath()).withStyle(ChatFormatting.AQUA));
+                                link.network().dimension().identifier().getPath()).withStyle(ChatFormatting.AQUA));
                         lines.add(lastSentLine());
                         lines.add(Component.translatable("gui.mm.controller.row.link.hint.linked").withStyle(ChatFormatting.GRAY));
                     } else {
@@ -1024,73 +1027,73 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (nameBox != null) {
-            if (nameBox.isMouseOver(mouseX, mouseY)) {
-                return nameBox.mouseClicked(mouseX, mouseY, button);
+            if (nameBox.isMouseOver(event.x(), event.y())) {
+                return nameBox.mouseClicked(event, doubleClick);
             }
             finishRename(true);
         }
-        if (!onPortsPage() && isOnName(mouseX, mouseY)) {
+        if (!onPortsPage() && isOnName(event.x(), event.y())) {
             startRename();
             return true;
         }
-        Shown clicked = hoveredSlot(mouseX, mouseY);
-        if (clicked != null && JEI && (button == 0 || button == 1)) {
-            return JeiRecipeLookup.show(clicked.content(), button == 1);
+        Shown clicked = hoveredSlot(event.x(), event.y());
+        if (clicked != null && JEI && (event.button() == 0 || event.button() == 1)) {
+            return JeiRecipeLookup.show(clicked.content(), event.button() == 1);
         }
-        if (isOnAssembleButton(mouseX, mouseY)) {
+        if (isOnAssembleButton(event.x(), event.y())) {
             playClick();
             if (single) {
-                PacketDistributor.sendToServer(new OpenMachineScreenPkt(be.getBlockPos(), false));
+                ClientPacketDistributor.sendToServer(new OpenMachineScreenPkt(be.getBlockPos(), false));
             } else {
                 Minecraft.getInstance().setScreen(new AssemblyScreen(this, be));
             }
             return true;
         }
-        if (isOnSizeButton(mouseX, mouseY)) {
+        if (isOnSizeButton(event.x(), event.y())) {
             playClick();
             toggleSize();
             return true;
         }
-        if (isOnPageButton(mouseX, mouseY)) {
+        if (isOnPageButton(event.x(), event.y())) {
             page = (page + 1) % PAGE_COUNT;
             playClick();
             return true;
         }
         if (!onPortsPage()) {
-            if (isOnRow(Row.MODE, mouseX, mouseY)) {
+            if (isOnRow(Row.MODE, event.x(), event.y())) {
                 var modes = RecipeSelectionMode.values();
-                int step = button == 1 ? modes.length - 1 : 1;
+                int step = event.button() == 1 ? modes.length - 1 : 1;
                 var next = modes[(be.getRecipeSelectionMode().ordinal() + step) % modes.length];
-                PacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.RECIPE_ORDER, next.serializedName()));
+                ClientPacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.RECIPE_ORDER, next.serializedName()));
                 playClick();
                 return true;
             }
-            if (isOnRow(Row.REDSTONE, mouseX, mouseY)) {
-                int next = (be.getRedstoneModeOrdinal() + (button == 1 ? 2 : 1)) % 3;
-                PacketDistributor.sendToServer(new ToggleRedstoneModePkt(be.getBlockPos(), next));
+            if (isOnRow(Row.REDSTONE, event.x(), event.y())) {
+                int next = (be.getRedstoneModeOrdinal() + (event.button() == 1 ? 2 : 1)) % 3;
+                ClientPacketDistributor.sendToServer(new ToggleRedstoneModePkt(be.getBlockPos(), next));
                 playClick();
                 return true;
             }
-            if (hasWorkingSound() && isOnRow(Row.SOUND, mouseX, mouseY)) {
-                PacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.SOUND_MUTED, Boolean.toString(!be.isSoundMuted())));
+            if (hasWorkingSound() && isOnRow(Row.SOUND, event.x(), event.y())) {
+                ClientPacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.SOUND_MUTED, Boolean.toString(!be.isSoundMuted())));
                 playClick();
                 return true;
             }
-            if (hasGeoModel() && isOnRow(Row.MODEL, mouseX, mouseY)) {
+            if (hasGeoModel() && isOnRow(Row.MODEL, event.x(), event.y())) {
                 var next = be.getModelDisplay().next(be.geoModel().animations() != null);
-                PacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.MODEL_DISPLAY, next.serializedName()));
+                ClientPacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.MODEL_DISPLAY, next.serializedName()));
                 playClick();
                 return true;
             }
-            if (isOnRow(Row.RECIPE, mouseX, mouseY)) {
-                cycleRecipe(button == 1 ? -1 : 1);
+            if (isOnRow(Row.RECIPE, event.x(), event.y())) {
+                cycleRecipe(event.button() == 1 ? -1 : 1);
                 playClick();
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     private boolean isOnName(double mouseX, double mouseY) {
@@ -1111,25 +1114,25 @@ public class MachineControllerScreen extends AbstractContainerScreen<MachineCont
         if (keep) {
             String typed = nameBox.getValue().strip();
             String name = typed.equals(menu.getModel().displayName().getString()) ? "" : typed;
-            PacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.NAME, name));
+            ClientPacketDistributor.sendToServer(new ControllerSettingsPkt(be.getBlockPos(), ControllerSettingsPkt.Setting.NAME, name));
         }
         removeWidget(nameBox);
         nameBox = null;
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (nameBox != null) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
                 finishRename(true);
-            } else if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            } else if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 finishRename(false);
             } else {
-                nameBox.keyPressed(keyCode, scanCode, modifiers);
+                nameBox.keyPressed(event);
             }
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override

@@ -1,30 +1,31 @@
 package io.ticticboom.mods.mm.compat.geckolib;
 
-import io.ticticboom.mods.mm.controller.machine.register.ModelDisplay;
+import com.geckolib.cache.GeckoLibResources;
+import com.geckolib.cache.animation.BakedAnimations;
+import com.geckolib.renderer.GeoObjectRenderer;
+import com.geckolib.renderer.base.GeoRenderState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.client.geo.GeoBridge;
 import io.ticticboom.mods.mm.client.geo.GeoModelConfig;
 import io.ticticboom.mods.mm.controller.machine.register.ControllerState;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
-import net.minecraft.client.renderer.MultiBufferSource;
+import io.ticticboom.mods.mm.controller.machine.register.ModelDisplay;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.jetbrains.annotations.Nullable;
-import software.bernie.geckolib.cache.GeckoLibCache;
-import software.bernie.geckolib.loading.object.BakedAnimations;
-import software.bernie.geckolib.renderer.GeoObjectRenderer;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
 
 public class GeckoLibCompat implements GeoBridge {
-
-    private final GeoObjectRenderer<MachineGeoAnimatable> renderer = new GeoObjectRenderer<>(new MachineGeoModel());
+    private final GeoObjectRenderer<MachineGeoAnimatable, Void, GeoRenderState> renderer = new GeoObjectRenderer<>(new MachineGeoModel());
     private final Set<GeoModelConfig> broken = Collections.newSetFromMap(new IdentityHashMap<>());
 
     @Override
-    public void render(MachineControllerBlockEntity be, GeoModelConfig config, ControllerState state, PoseStack pose,
-                       MultiBufferSource buffers, int light, float partialTick) {
+    public void submit(MachineControllerBlockEntity be, GeoModelConfig config, ControllerState state, PoseStack pose,
+                       SubmitNodeCollector collector, CameraRenderState camera, int light, float partialTick) {
         if (broken.contains(config)) {
             return;
         }
@@ -35,10 +36,9 @@ public class GeckoLibCompat implements GeoBridge {
         animatable.setState(state);
         animatable.setAnimated(be.getModelDisplay() == ModelDisplay.ON);
         PoseStack local = new PoseStack();
-        local.last().pose().set(pose.last().pose());
-        local.last().normal().set(pose.last().normal());
+        local.last().set(pose.last());
         try {
-            renderer.render(local, animatable, buffers, null, null, light, partialTick);
+            renderer.performRenderPass(animatable, null, local, collector, camera, light, partialTick);
         } catch (RuntimeException e) {
             fail(config, "GeckoLib failed to draw it: " + e);
         }
@@ -49,16 +49,17 @@ public class GeckoLibCompat implements GeoBridge {
         if (be.getGeoAnimatable() instanceof MachineGeoAnimatable current && current.config() == config) {
             return current;
         }
-        if (!GeckoLibCache.getBakedModels().containsKey(config.model())) {
-            fail(config, "model " + config.model() + " not found (assets/<ns>/geo/...)");
+        if (!GeckoLibResources.getBakedModels().cache().containsKey(MachineGeoModel.resource(config.model()))) {
+            fail(config, "model " + config.model() + " not found (assets/<ns>/geckolib/models/...)");
             return null;
         }
         String idle = null;
         String working = null;
         if (config.animations() != null) {
-            BakedAnimations animations = GeckoLibCache.getBakedAnimations().get(config.animations());
+            BakedAnimations animations = GeckoLibResources.getBakedAnimations().cache().get(MachineGeoModel.resource(config.animations()));
             if (animations == null) {
-                Ref.LOG.warn("geoModel {}: animations {} not found, the model stands still", config.model(), config.animations());
+                Ref.LOG.warn("geoModel {}: animations {} not found (assets/<ns>/geckolib/animations/...), the model stands still",
+                        config.model(), config.animations());
             } else {
                 idle = known(config, animations, config.idle());
                 working = known(config, animations, config.working());

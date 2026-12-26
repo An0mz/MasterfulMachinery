@@ -1,5 +1,10 @@
 package io.ticticboom.mods.mm.client.fx.studio;
 
+import io.ticticboom.mods.mm.client.FluidSprites;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -7,9 +12,9 @@ import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.NativeImage;
 import io.ticticboom.mods.mm.client.fx.FxManager;
 import net.minecraft.ChatFormatting;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -20,7 +25,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
@@ -50,23 +55,23 @@ public class EffectLayersScreen extends Screen {
 
     private final EffectStudio.Session session;
     private final Screen parent;
-    private final ResourceLocation id;
+    private final Identifier id;
     private final JsonObject json;
-    private List<ResourceLocation> textures;
+    private List<Identifier> textures;
     @Nullable
-    private List<ResourceLocation> allTextures;
+    private List<Identifier> allTextures;
     @Nullable
-    private List<ResourceLocation> pickerCache;
+    private List<Identifier> pickerCache;
     private final EditBox pickerSearch;
     @Nullable
-    private List<ResourceLocation> fluidTextures;
+    private List<Identifier> fluidTextures;
     private int pickerMode;
     private boolean reloadingTextures;
     @Nullable
     private String folderError;
     private final Map<String, JsonObject> presets = EffectStudio.library("mm_fx_parts");
     private final List<String> presetNames = new ArrayList<>(presets.keySet());
-    private final Map<ResourceLocation, int[]> textureInfo = new HashMap<>();
+    private final Map<Identifier, int[]> textureInfo = new HashMap<>();
     private final List<Row> rows = new ArrayList<>();
     private final Map<String, List<Button>> resets = new HashMap<>();
     private final List<Button> layerButtons = new ArrayList<>();
@@ -92,7 +97,7 @@ public class EffectLayersScreen extends Screen {
     @Nullable
     private String error;
 
-    public EffectLayersScreen(EffectStudio.Session session, Screen parent, ResourceLocation id) {
+    public EffectLayersScreen(EffectStudio.Session session, Screen parent, Identifier id) {
         super(Component.literal(id.toString()));
         this.session = session;
         this.parent = parent;
@@ -111,22 +116,19 @@ public class EffectLayersScreen extends Screen {
         });
     }
 
-    private static List<ResourceLocation> listTextures(String folder) {
+    private static List<Identifier> listTextures(String folder) {
         var resources = Minecraft.getInstance().getResourceManager();
         return resources.listResources(folder, path -> path.getPath().endsWith(".png")).keySet().stream().sorted().toList();
     }
 
-    private static List<ResourceLocation> listFluidTextures(List<ResourceLocation> all) {
+    private static List<Identifier> listFluidTextures(List<Identifier> all) {
         var resources = Minecraft.getInstance().getResourceManager();
-        var found = new TreeSet<ResourceLocation>();
+        var found = new TreeSet<Identifier>();
         for (var fluid : BuiltInRegistries.FLUID) {
             try {
-                var ext = IClientFluidTypeExtensions.of(fluid);
-                for (ResourceLocation sprite : new ResourceLocation[]{ext.getStillTexture(), ext.getFlowingTexture()}) {
-                    if (sprite == null) {
-                        continue;
-                    }
-                    ResourceLocation file = ResourceLocation.fromNamespaceAndPath(sprite.getNamespace(), "textures/" + sprite.getPath() + ".png");
+                for (var atlasSprite : List.of(FluidSprites.still(fluid), FluidSprites.flowing(fluid))) {
+                    Identifier sprite = atlasSprite.contents().name();
+                    Identifier file = Identifier.fromNamespaceAndPath(sprite.getNamespace(), "textures/" + sprite.getPath() + ".png");
                     if (resources.getResource(file).isPresent()) {
                         found.add(file);
                     }
@@ -134,7 +136,7 @@ public class EffectLayersScreen extends Screen {
             } catch (Exception ignored) {
             }
         }
-        for (ResourceLocation texture : all) {
+        for (Identifier texture : all) {
             String path = texture.getPath();
             String name = path.substring(path.lastIndexOf('/') + 1, path.length() - 4);
             if (name.endsWith("_still") || name.endsWith("_flow") || name.endsWith("_flowing") || path.contains("/fluid/") || path.contains("/fluids/")) {
@@ -144,7 +146,7 @@ public class EffectLayersScreen extends Screen {
         return List.copyOf(found);
     }
 
-    private List<ResourceLocation> pickerList() {
+    private List<Identifier> pickerList() {
         if (pickerCache == null) {
             if (pickerMode > 0 && allTextures == null) {
                 allTextures = listTextures("textures");
@@ -152,7 +154,7 @@ public class EffectLayersScreen extends Screen {
             if (pickerMode == 1 && fluidTextures == null) {
                 fluidTextures = listFluidTextures(allTextures);
             }
-            List<ResourceLocation> source = pickerMode == 0 ? textures : pickerMode == 1 ? fluidTextures : allTextures;
+            List<Identifier> source = pickerMode == 0 ? textures : pickerMode == 1 ? fluidTextures : allTextures;
             String needle = pickerSearch.getValue().trim().toLowerCase(Locale.ROOT);
             pickerCache = needle.isEmpty() ? source : source.stream().filter(t -> t.toString().toLowerCase(Locale.ROOT).contains(needle)).toList();
         }
@@ -385,7 +387,7 @@ public class EffectLayersScreen extends Screen {
     private void addLayer(String layerType) {
         var layer = new JsonObject();
         layer.addProperty("type", layerType);
-        ResourceLocation texture = defaultTexture(layerType);
+        Identifier texture = defaultTexture(layerType);
         if (texture != null) {
             layer.addProperty("texture", texture.toString());
         }
@@ -395,7 +397,7 @@ public class EffectLayersScreen extends Screen {
     }
 
     @Nullable
-    private ResourceLocation defaultTexture(String layerType) {
+    private Identifier defaultTexture(String layerType) {
         String word = switch (layerType) {
             case "stream", "drip", "drops" -> "flow";
             case "pool", "ripple" -> "pool";
@@ -404,7 +406,7 @@ public class EffectLayersScreen extends Screen {
             case "beam" -> "beam";
             default -> "glow";
         };
-        for (ResourceLocation texture : textures) {
+        for (Identifier texture : textures) {
             if (texture.getPath().contains(word)) {
                 return texture;
             }
@@ -744,7 +746,7 @@ public class EffectLayersScreen extends Screen {
     }
 
     private static String textureName(String texture) {
-        ResourceLocation rl = ResourceLocation.tryParse(texture);
+        Identifier rl = Identifier.tryParse(texture);
         if (rl == null) {
             return texture;
         }
@@ -935,7 +937,7 @@ public class EffectLayersScreen extends Screen {
             addRenderableWidget(box);
             if (key.equals("texture") && !textures.isEmpty()) {
                 addRenderableWidget(Button.builder(Component.literal(">"), b -> {
-                    int next = (textures.indexOf(ResourceLocation.tryParse(box.getValue())) + 1) % textures.size();
+                    int next = (textures.indexOf(Identifier.tryParse(box.getValue())) + 1) % textures.size();
                     box.setValue(textures.get(next).toString());
                 }).bounds(ctrlX + ctrlW + 2, ry, 16, 18).build());
             }
@@ -1081,31 +1083,31 @@ public class EffectLayersScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (chooserOpen) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 chooserOpen = false;
             }
             return true;
         }
         if (pickerOpen) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 pickerOpen = false;
             } else {
-                pickerSearch.keyPressed(keyCode, scanCode, modifiers);
+                pickerSearch.keyPressed(event);
             }
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
+    public boolean charTyped(CharacterEvent event) {
         if (pickerOpen) {
-            pickerSearch.charTyped(codePoint, modifiers);
+            pickerSearch.charTyped(event);
             return true;
         }
-        return super.charTyped(codePoint, modifiers);
+        return super.charTyped(event);
     }
 
     private int[] chooserBox() {
@@ -1127,14 +1129,14 @@ public class EffectLayersScreen extends Screen {
         return row >= chooserRows() ? -1 : chooserScroll + row;
     }
 
-    private void renderChooser(GuiGraphics gfx, int mouseX, int mouseY) {
-        gfx.pose().pushPose();
-        gfx.pose().translate(0, 0, 400);
+    private void renderChooser(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
+        gfx.pose().pushMatrix();
+        gfx.nextStratum();
         gfx.fill(0, 0, width, height, 0xA0000000);
         int[] box = chooserBox();
         gfx.fill(box[0] - 1, box[1] - 1, box[0] + box[2] + 1, box[1] + box[3] + 1, 0xFF8080A0);
         gfx.fill(box[0], box[1], box[0] + box[2], box[1] + box[3], 0xFF1E1E28);
-        gfx.drawString(font, chooserTitle, box[0] + 8, box[1] + 6, 0xFFFFFF);
+        gfx.text(font, chooserTitle, box[0] + 8, box[1] + 6, 0xFFFFFFFF);
         int rowsShown = chooserRows();
         chooserScroll = Math.max(0, Math.min(chooserScroll, Math.max(0, chooserEntries.size() - rowsShown)));
         int hover = chooserIndexAt(mouseX, mouseY);
@@ -1145,10 +1147,10 @@ public class EffectLayersScreen extends Screen {
             }
             int y = box[1] + 22 + r * 26;
             gfx.fill(box[0] + 6, y, box[0] + box[2] - 6, y + 24, index == hover ? 0xFF3A4A66 : 0xFF2A2A38);
-            gfx.drawString(font, font.plainSubstrByWidth(chooserEntries.get(index)[0], box[2] - 24), box[0] + 10, y + 3, 0xFFFFFF);
-            gfx.drawString(font, font.plainSubstrByWidth(chooserEntries.get(index)[1], box[2] - 24), box[0] + 10, y + 13, 0xA0A0A0);
+            gfx.text(font, font.plainSubstrByWidth(chooserEntries.get(index)[0], box[2] - 24), box[0] + 10, y + 3, 0xFFFFFFFF);
+            gfx.text(font, font.plainSubstrByWidth(chooserEntries.get(index)[1], box[2] - 24), box[0] + 10, y + 13, 0xFFA0A0A0);
         }
-        gfx.pose().popPose();
+        gfx.pose().popMatrix();
     }
 
     private static final int MAX_PREVIEW = 512;
@@ -1195,42 +1197,42 @@ public class EffectLayersScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (chooserOpen) {
             int[] box = chooserBox();
-            if (mouseX < box[0] || mouseX >= box[0] + box[2] || mouseY < box[1] || mouseY >= box[1] + box[3]) {
+            if (event.x() < box[0] || event.x() >= box[0] + box[2] || event.y() < box[1] || event.y() >= box[1] + box[3]) {
                 chooserOpen = false;
                 return true;
             }
-            int index = chooserIndexAt(mouseX, mouseY);
-            if (button == 0 && index >= 0 && index < chooserEntries.size()) {
+            int index = chooserIndexAt(event.x(), event.y());
+            if (event.button() == 0 && index >= 0 && index < chooserEntries.size()) {
                 chooserOpen = false;
                 chooserAction.accept(index);
             }
             return true;
         }
         if (!pickerOpen) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubleClick);
         }
         int[] box = pickerBox();
-        if (mouseX < box[0] || mouseX >= box[0] + box[2] || mouseY < box[1] || mouseY >= box[1] + box[3]) {
+        if (event.x() < box[0] || event.x() >= box[0] + box[2] || event.y() < box[1] || event.y() >= box[1] + box[3]) {
             pickerOpen = false;
             return true;
         }
-        if (button == 0) {
+        if (event.button() == 0) {
             int[][] rects = pickerButtonRects(box);
             for (int k = 0; k < rects.length; k++) {
-                if (mouseX >= rects[k][0] && mouseX < rects[k][0] + rects[k][2] && mouseY >= rects[k][1] && mouseY < rects[k][1] + rects[k][3]) {
+                if (event.x() >= rects[k][0] && event.x() < rects[k][0] + rects[k][2] && event.y() >= rects[k][1] && event.y() < rects[k][1] + rects[k][3]) {
                     pickerButtonPressed(k);
                     return true;
                 }
             }
-            pickerSearch.mouseClicked(mouseX, mouseY, button);
+            pickerSearch.mouseClicked(event, doubleClick);
             pickerSearch.setFocused(true);
         }
-        int index = pickerIndexAt(mouseX, mouseY);
-        List<ResourceLocation> list = pickerList();
-        if (button == 0 && index >= 0 && index < list.size()) {
+        int index = pickerIndexAt(event.x(), event.y());
+        List<Identifier> list = pickerList();
+        if (event.button() == 0 && index >= 0 && index < list.size()) {
             target().addProperty("texture", list.get(index).toString());
             pickerOpen = false;
             apply();
@@ -1250,11 +1252,11 @@ public class EffectLayersScreen extends Screen {
         return (pickerScroll + cy) * cols + cx;
     }
 
-    private int[] info(ResourceLocation texture) {
+    private int[] info(Identifier texture) {
         return textureInfo.computeIfAbsent(texture, EffectLayersScreen::readInfo);
     }
 
-    private static int[] readInfo(ResourceLocation texture) {
+    private static int[] readInfo(Identifier texture) {
         var resources = Minecraft.getInstance().getResourceManager();
         try (InputStream in = resources.open(texture)) {
             byte[] data = in.readAllBytes();
@@ -1273,7 +1275,7 @@ public class EffectLayersScreen extends Screen {
 
     private static int[] decodeInfo(byte[] data) {
         try (NativeImage image = NativeImage.read(new java.io.ByteArrayInputStream(data))) {
-            int corner = image.getPixelRGBA(0, 0);
+            int corner = image.getPixel(0, 0);
             int kind = (corner >>> 24) == 0 ? 1 : (corner & 0xFFFFFF) == 0 ? 2 : 3;
             return new int[]{kind, image.getWidth(), image.getHeight()};
         } catch (Exception e) {
@@ -1281,39 +1283,39 @@ public class EffectLayersScreen extends Screen {
         }
     }
 
-    private void thumb(GuiGraphics gfx, @Nullable ResourceLocation texture, int x, int y, int size) {
+    private void thumb(GuiGraphicsExtractor gfx, @Nullable Identifier texture, int x, int y, int size) {
         gfx.fill(x, y, x + size, y + size, 0xFF101010);
         if (texture == null) {
             return;
         }
         int[] info = info(texture);
         if (info[0] == 0) {
-            gfx.drawCenteredString(font, "?", x + size / 2, y + size / 2 - 4, 0xFF5555);
+            gfx.centeredText(font, "?", x + size / 2, y + size / 2 - 4, 0xFFFF5555);
             return;
         }
         if (info[1] > MAX_PREVIEW || info[2] > MAX_PREVIEW) {
-            gfx.drawCenteredString(font, "\u2026", x + size / 2, y + size / 2 - 4, 0xFFAAAAAA);
+            gfx.centeredText(font, "\u2026", x + size / 2, y + size / 2 - 4, 0xFFAAAAAA);
             return;
         }
         int lo = Math.min(info[1], info[2]);
         int hi = Math.max(info[1], info[2]);
         if (hi % lo == 0) {
-            gfx.blit(texture, x, y, size, size, 0, 0, lo, lo, info[1], info[2]);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, size, size, lo, lo, info[1], info[2]);
         } else {
-            gfx.blit(texture, x, y, size, size, 0, 0, info[1], info[2], info[1], info[2]);
+            gfx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, size, size, info[1], info[2], info[1], info[2]);
         }
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        super.render(gfx, mouseX, mouseY, partialTick);
-        gfx.drawString(font, title, 10, 10, 0xFFFFFF);
+    public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(gfx, mouseX, mouseY, partialTick);
+        gfx.text(font, title, 10, 10, 0xFFFFFFFF);
         int textWidth = width - panelX - 10;
         String header = selected < 0 ? I18n.get("gui.mm.effect_studio.settings") : typeName(type(target()));
         String tipKey = selected < 0 ? "gui.mm.effect_studio.settings.tip" : "gui.mm.effect_studio.layer." + type(target()) + ".tip";
-        gfx.drawString(font, header, panelX, 8, 0xFFFFFF);
+        gfx.text(font, header, panelX, 8, 0xFFFFFFFF);
         if (I18n.exists(tipKey)) {
-            gfx.drawWordWrap(font, Component.translatable(tipKey), panelX, 20, textWidth, 0xA0A0A0);
+            gfx.textWithWordWrap(font, Component.translatable(tipKey), panelX, 20, textWidth, 0xFFA0A0A0, false);
         }
         if (expert) {
             renderRawLabels(gfx);
@@ -1322,12 +1324,12 @@ public class EffectLayersScreen extends Screen {
         }
         String warning = selected < 0 ? null : textureWarning(target());
         if (error != null) {
-            gfx.drawString(font, font.plainSubstrByWidth(error, width - 250), 100, height - 20, 0xFF5555);
+            gfx.text(font, font.plainSubstrByWidth(error, width - 250), 100, height - 20, 0xFFFF5555);
         } else if (warning != null) {
-            gfx.drawString(font, font.plainSubstrByWidth(Component.translatable(warning).getString(), width - 250), 100, height - 20, 0xFFAA00);
+            gfx.text(font, font.plainSubstrByWidth(Component.translatable(warning).getString(), width - 250), 100, height - 20, 0xFFFFAA00);
         }
         if (layers().isEmpty() && selected < 0 && !expert) {
-            gfx.drawWordWrap(font, Component.translatable("gui.mm.effect_studio.no_layers"), panelX, rowsTop + Math.min(rows.size(), rowsFit) * ROW + 8, textWidth, 0xFFD040);
+            gfx.textWithWordWrap(font, Component.translatable("gui.mm.effect_studio.no_layers"), panelX, rowsTop + Math.min(rows.size(), rowsFit) * ROW + 8, textWidth, 0xFFFFD040, false);
         }
         if (pickerOpen) {
             renderPicker(gfx, mouseX, mouseY, partialTick);
@@ -1337,16 +1339,16 @@ public class EffectLayersScreen extends Screen {
         }
     }
 
-    private void renderRawLabels(GuiGraphics gfx) {
+    private void renderRawLabels(GuiGraphicsExtractor gfx) {
         String[] keys = FxSchema.rawKeys(fields());
         int ry = rowsTop;
         for (int k = scroll * 2; k < keys.length && ry < rowsTop + rowsFit * ROW; k += 2) {
-            gfx.drawString(font, keys[k], panelX, ry + 5, 0xC0C0C0);
+            gfx.text(font, keys[k], panelX, ry + 5, 0xFFC0C0C0);
             ry += ROW;
         }
     }
 
-    private void renderRows(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void renderRows(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         FxSchema.Field hovered = null;
         int end = Math.min(rows.size(), scroll + rowsFit);
         for (int i = scroll; i < end; i++) {
@@ -1358,14 +1360,14 @@ public class EffectLayersScreen extends Screen {
             if (mouseX >= panelX && mouseX < width - 8 && mouseY >= y && mouseY < y + ROW) {
                 hovered = f;
             }
-            gfx.drawString(font, font.plainSubstrByWidth(fieldName(f), ctrlX - panelX - 6), panelX, y + 5, f.more() ? 0xB0B0B0 : 0xE0E0E0);
+            gfx.text(font, font.plainSubstrByWidth(fieldName(f), ctrlX - panelX - 6), panelX, y + 5, f.more() ? 0xFFB0B0B0 : 0xFFE0E0E0);
             if (f.kind() == FxSchema.Kind.COLOR) {
                 gfx.fill(ctrlX, y + 1, ctrlX + 16, y + 17, 0xFFFFFFFF);
                 gfx.fill(ctrlX + 1, y + 2, ctrlX + 8, y + 16, 0xFF000000 | colorValue(f, false));
                 gfx.fill(ctrlX + 8, y + 2, ctrlX + 15, y + 16, 0xFF000000 | colorValue(f, true));
             } else if (f.kind() == FxSchema.Kind.TEXTURE) {
                 String current = target().has("texture") && target().get("texture").isJsonPrimitive() ? target().get("texture").getAsString() : "";
-                thumb(gfx, current.isEmpty() ? null : ResourceLocation.tryParse(current), ctrlX, y, 18);
+                thumb(gfx, current.isEmpty() ? null : Identifier.tryParse(current), ctrlX, y, 18);
             }
         }
         if (rows.size() > rowsFit) {
@@ -1377,22 +1379,22 @@ public class EffectLayersScreen extends Screen {
             gfx.fill(width - 6, barY, width - 3, barY + barHeight, 0xC0FFFFFF);
         }
         if (hovered != null) {
-            gfx.drawString(font, fieldName(hovered), panelX, infoY(), 0xFFFFFF);
+            gfx.text(font, fieldName(hovered), panelX, infoY(), 0xFFFFFFFF);
             String tip = fieldTip(hovered);
             if (!tip.isEmpty()) {
-                gfx.drawWordWrap(font, Component.literal(tip), panelX, infoY() + 11, width - panelX - 20, 0xA0A0A0);
+                gfx.textWithWordWrap(font, Component.literal(tip), panelX, infoY() + 11, width - panelX - 20, 0xFFA0A0A0, false);
             }
         }
     }
 
-    private void renderPicker(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        gfx.pose().pushPose();
-        gfx.pose().translate(0, 0, 400);
+    private void renderPicker(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        gfx.pose().pushMatrix();
+        gfx.nextStratum();
         gfx.fill(0, 0, width, height, 0xA0000000);
         int[] box = pickerBox();
         gfx.fill(box[0] - 1, box[1] - 1, box[0] + box[2] + 1, box[1] + box[3] + 1, 0xFF8080A0);
         gfx.fill(box[0], box[1], box[0] + box[2], box[1] + box[3], 0xFF1E1E28);
-        gfx.drawString(font, Component.translatable("gui.mm.effect_studio.texture_pick"), box[0] + 8, box[1] + 8, 0xFFFFFF);
+        gfx.text(font, Component.translatable("gui.mm.effect_studio.texture_pick"), box[0] + 8, box[1] + 8, 0xFFFFFFFF);
         int[][] rects = pickerButtonRects(box);
         String tip = null;
         for (int k = 0; k < rects.length; k++) {
@@ -1400,8 +1402,8 @@ public class EffectLayersScreen extends Screen {
             boolean over = mouseX >= r[0] && mouseX < r[0] + r[2] && mouseY >= r[1] && mouseY < r[1] + r[3];
             boolean on = k < 3 && k == pickerMode || k == 4 && reloadingTextures;
             gfx.fill(r[0], r[1], r[0] + r[2], r[1] + r[3], on ? 0xFF3A6A4A : over ? 0xFF4A4A60 : 0xFF2E2E40);
-            gfx.renderOutline(r[0], r[1], r[2], r[3], over ? 0xFFFFFFFF : 0xFF606078);
-            gfx.drawCenteredString(font, Component.translatable("gui.mm.effect_studio.texture_btn." + PICKER_BUTTONS[k]), r[0] + r[2] / 2, r[1] + 3, 0xFFFFFF);
+            gfx.outline(r[0], r[1], r[2], r[3], over ? 0xFFFFFFFF : 0xFF606078);
+            gfx.centeredText(font, Component.translatable("gui.mm.effect_studio.texture_btn." + PICKER_BUTTONS[k]), r[0] + r[2] / 2, r[1] + 3, 0xFFFFFFFF);
             if (over) {
                 tip = PICKER_BUTTONS[k];
             }
@@ -1409,11 +1411,11 @@ public class EffectLayersScreen extends Screen {
         pickerSearch.setX(box[0] + 8);
         pickerSearch.setY(box[1] + 24);
         pickerSearch.setWidth(box[2] - 16);
-        pickerSearch.render(gfx, mouseX, mouseY, partialTick);
+        pickerSearch.extractRenderState(gfx, mouseX, mouseY, partialTick);
         if (pickerSearch.getValue().isEmpty()) {
-            gfx.drawString(font, Component.translatable("gui.mm.effect_studio.texture_search"), box[0] + 12, box[1] + 27, 0xFF707080);
+            gfx.text(font, Component.translatable("gui.mm.effect_studio.texture_search"), box[0] + 12, box[1] + 27, 0xFF707080);
         }
-        List<ResourceLocation> list = pickerList();
+        List<Identifier> list = pickerList();
         int cols = pickerCols();
         int visible = pickerRows();
         int total = (list.size() + cols - 1) / cols;
@@ -1428,7 +1430,7 @@ public class EffectLayersScreen extends Screen {
                 }
                 int x = box[0] + 8 + c * CELL;
                 int y = box[1] + GRID_TOP + r * CELL;
-                ResourceLocation texture = list.get(index);
+                Identifier texture = list.get(index);
                 boolean chosen = texture.toString().equals(current);
                 gfx.fill(x, y, x + CELL - 4, y + CELL - 4, chosen ? 0xFF50C878 : index == hover ? 0xFFFFFFFF : 0xFF404050);
                 thumb(gfx, texture, x + 2, y + 2, CELL - 8);
@@ -1443,21 +1445,21 @@ public class EffectLayersScreen extends Screen {
         }
         int footY = box[1] + box[3] - GRID_FOOT + 6;
         if (hover >= 0 && hover < list.size()) {
-            gfx.drawString(font, font.plainSubstrByWidth(list.get(hover).toString(), box[2] - 16), box[0] + 8, footY, 0xE0E0E0);
+            gfx.text(font, font.plainSubstrByWidth(list.get(hover).toString(), box[2] - 16), box[0] + 8, footY, 0xFFE0E0E0);
         } else if (folderError != null) {
-            gfx.drawString(font, font.plainSubstrByWidth(folderError, box[2] - 16), box[0] + 8, footY, 0xFF5555);
+            gfx.text(font, font.plainSubstrByWidth(folderError, box[2] - 16), box[0] + 8, footY, 0xFFFF5555);
         } else if (list.isEmpty()) {
-            gfx.drawString(font, Component.translatable("gui.mm.effect_studio.texture_empty"), box[0] + 8, footY, 0xFFAA00);
+            gfx.text(font, Component.translatable("gui.mm.effect_studio.texture_empty"), box[0] + 8, footY, 0xFFFFAA00);
         } else {
             var hintLines = font.split(Component.translatable("gui.mm.effect_studio.texture_hint", session.structure.getNamespace()), box[2] - 16);
             for (int line = 0; line < Math.min(2, hintLines.size()); line++) {
-                gfx.drawString(font, hintLines.get(line), box[0] + 8, footY + line * 10, 0x909090);
+                gfx.text(font, hintLines.get(line), box[0] + 8, footY + line * 10, 0xFF909090);
             }
         }
         if (tip != null) {
-            gfx.renderTooltip(font, font.split(Component.translatable("gui.mm.effect_studio.texture_btn." + tip + ".tip"), 200), mouseX, mouseY);
+            gfx.setTooltipForNextFrame(font, font.split(Component.translatable("gui.mm.effect_studio.texture_btn." + tip + ".tip"), 200), mouseX, mouseY);
         }
-        gfx.pose().popPose();
+        gfx.pose().popMatrix();
     }
 
     @Nullable
@@ -1466,7 +1468,7 @@ public class EffectLayersScreen extends Screen {
         if (!layer.has("texture")) {
             return null;
         }
-        ResourceLocation texture = ResourceLocation.tryParse(layer.get("texture").getAsString());
+        Identifier texture = Identifier.tryParse(layer.get("texture").getAsString());
         int kind = texture == null ? 0 : info(texture)[0];
         if (kind == 0) {
             return "gui.mm.effect_studio.warn.missing";
@@ -1541,12 +1543,12 @@ public class EffectLayersScreen extends Screen {
         }
 
         @Override
-        public void onClick(double mouseX, double mouseY) {
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
             onPick.run();
         }
 
         @Override
-        protected void renderWidget(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
+        protected void extractWidgetRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
             gfx.fill(getX() - 1, getY() - 1, getX() + width + 1, getY() + height + 1, isHovered() ? 0xFFFFFFFF : 0xFF000000);
             gfx.fill(getX(), getY(), getX() + width, getY() + height, 0xFF000000 | rgb);
         }

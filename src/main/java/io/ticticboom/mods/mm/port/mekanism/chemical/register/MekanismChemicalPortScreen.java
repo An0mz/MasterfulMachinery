@@ -7,7 +7,7 @@ import io.ticticboom.mods.mm.client.util.CountFormat;
 import io.ticticboom.mods.mm.port.mekanism.chemical.MekanismChemicalPortStorage;
 import mekanism.client.render.MekanismRenderer;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -49,7 +49,7 @@ public class MekanismChemicalPortScreen<T extends MekanismChemicalPortMenu> exte
     }
 
     @Override
-    protected void renderBg(GuiGraphics gfx, float partialTick, int mouseX, int mouseY) {
+    protected void renderBg(GuiGraphicsExtractor gfx, float partialTick, int mouseX, int mouseY) {
         gfx.blit(Ref.UiTextures.PORT_GUI, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight);
         int x = this.leftPos + TankGauge.X;
         int y = this.topPos + TankGauge.Y;
@@ -65,12 +65,12 @@ public class MekanismChemicalPortScreen<T extends MekanismChemicalPortMenu> exte
     }
 
     @Override
-    protected void renderLabels(GuiGraphics gfx, int mouseX, int mouseY) {
+    protected void renderLabels(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         PortConfigPanel.drawTitle(gfx, this.font, menu.getModel().displayName(), this.imageWidth);
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
         super.render(gfx, mouseX, mouseY, partialTick);
         configPanel.render(gfx, this.font, mouseX, mouseY);
         if (configPanel.isWithin(mouseX, mouseY)) {
@@ -87,7 +87,7 @@ public class MekanismChemicalPortScreen<T extends MekanismChemicalPortMenu> exte
             if (storage.isLocked()) {
                 tooltip.add(Component.translatable("gui.mm.port.tank.locked_any").withStyle(ChatFormatting.GOLD));
             }
-            gfx.renderComponentTooltip(this.font, tooltip, mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
         }
     }
 }

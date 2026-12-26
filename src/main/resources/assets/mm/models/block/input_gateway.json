@@ -1,38 +1,93 @@
 {
-  "parent": "minecraft:block/cube_all",
-  "loader": "neoforge:composite",
-  "children": {
-    "base": {
-      "parent": "minecraft:block/cube_all",
-      "render_type": "minecraft:solid",
-      "textures": { "all": "mm:block/base_block" }
-    },
-    "overlay": {
-      "parent": "minecraft:block/block",
-      "render_type": "minecraft:translucent",
-      "textures": {
-        "item": "mm:block/base_ports/item_input_cutout",
-        "fluid": "mm:block/base_ports/fluid_input_cutout"
-      },
-      "elements": [
-        {
-          "from": [0, 0, 0],
-          "to": [16, 16, 16],
-          "faces": {
-            "north": { "texture": "#item" },
-            "south": { "texture": "#item" },
-            "up": { "texture": "#item" },
-            "east": { "texture": "#fluid" },
-            "west": { "texture": "#fluid" },
-            "down": { "texture": "#fluid" }
-          }
-        }
-      ]
-    }
-  },
-  "item_render_order": ["base", "overlay"],
+  "parent": "minecraft:block/block",
   "textures": {
-    "all": "mm:block/base_block",
+    "base": "mm:block/base_block",
+    "item": {
+      "sprite": "mm:block/base_ports/item_input_cutout",
+      "force_translucent": true
+    },
+    "fluid": {
+      "sprite": "mm:block/base_ports/fluid_input_cutout",
+      "force_translucent": true
+    },
     "particle": "mm:block/base_block"
-  }
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#base",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#base",
+          "cullface": "south"
+        },
+        "up": {
+          "texture": "#base",
+          "cullface": "up"
+        },
+        "east": {
+          "texture": "#base",
+          "cullface": "east"
+        },
+        "west": {
+          "texture": "#base",
+          "cullface": "west"
+        },
+        "down": {
+          "texture": "#base",
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#item",
+          "cullface": "north"
+        },
+        "south": {
+          "texture": "#item",
+          "cullface": "south"
+        },
+        "up": {
+          "texture": "#item",
+          "cullface": "up"
+        },
+        "east": {
+          "texture": "#fluid",
+          "cullface": "east"
+        },
+        "west": {
+          "texture": "#fluid",
+          "cullface": "west"
+        },
+        "down": {
+          "texture": "#fluid",
+          "cullface": "down"
+        }
+      }
+    }
+  ]
 }

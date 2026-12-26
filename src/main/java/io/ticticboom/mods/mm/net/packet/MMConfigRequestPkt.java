@@ -21,7 +21,7 @@ public record MMConfigRequestPkt() implements CustomPacketPayload {
     public static void handle(MMConfigRequestPkt packet, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null;
-            if (player != null && player.hasPermissions(2)) {
+            if (player != null && player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) {
                 PacketDistributor.sendToPlayer(player, new MMConfigSyncPkt(MMConfigOptions.serverSnapshot()));
             }
         });

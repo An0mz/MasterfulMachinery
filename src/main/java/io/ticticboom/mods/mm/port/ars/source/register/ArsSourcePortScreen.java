@@ -4,7 +4,7 @@ import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.port.ars.source.ArsSourcePortStorage;
 import io.ticticboom.mods.mm.util.NumberText;
 import io.ticticboom.mods.mm.util.WidgetUtils;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -26,17 +26,17 @@ public class ArsSourcePortScreen extends AbstractContainerScreen<ArsSourcePortMe
     }
 
     @Override
-    protected void renderBg(GuiGraphics gfx, float partialTicks, int mouseX, int mouseY) {
+    protected void renderBg(GuiGraphicsExtractor gfx, float partialTicks, int mouseX, int mouseY) {
         gfx.blit(Ref.UiTextures.PORT_GUI, this.leftPos, this.topPos, 0, 0, this.imageWidth, this.imageHeight);
     }
 
     @Override
-    protected void renderLabels(GuiGraphics gfx, int mouseX, int mouseY) {
-        gfx.drawWordWrap(this.font, header, 8, 8, 150, 0x404040);
+    protected void renderLabels(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
+        gfx.textWithWordWrap(this.font, header, 8, 8, 150, 0x404040, false);
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
         super.render(gfx, mouseX, mouseY, partialTick);
         renderTooltip(gfx, mouseX, mouseY);
         gfx.blit(Ref.UiTextures.SLOT_PARTS, this.leftPos + 7, this.topPos + 50, 89, 78, 162, 80);
@@ -50,7 +50,7 @@ public class ArsSourcePortScreen extends AbstractContainerScreen<ArsSourcePortMe
             var tooltip = new ArrayList<Component>();
             tooltip.add(Component.translatable("gui.mm.port.ars_source.storage",
                     NumberText.grouped(storage.getStored()), NumberText.grouped(storage.getCapacity())));
-            gfx.renderComponentTooltip(this.font, tooltip, mouseX, mouseY);
+            gfx.setComponentTooltipForNextFrame(this.font, tooltip, mouseX, mouseY);
         }
     }
 }

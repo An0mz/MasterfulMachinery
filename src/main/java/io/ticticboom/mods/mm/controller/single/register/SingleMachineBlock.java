@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.controller.single.register;
 
+import net.minecraft.server.level.ServerLevel;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlock;
 import io.ticticboom.mods.mm.model.ControllerModel;
 import io.ticticboom.mods.mm.setup.RegistryGroupHolder;
@@ -23,15 +24,14 @@ public class SingleMachineBlock extends MachineControllerBlock {
                 && level.getBlockEntity(pos) instanceof SingleMachineBlockEntity machine) {
             machine.openSlots(serverPlayer);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    public void onRemove(BlockState oldState, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (oldState.getBlock() != newState.getBlock() && !level.isClientSide()
-                && level.getBlockEntity(pos) instanceof SingleMachineBlockEntity machine) {
+    public void beforeRemoved(BlockState oldState, ServerLevel level, BlockPos pos) {
+        super.beforeRemoved(oldState, level, pos);
+        if (level.getBlockEntity(pos) instanceof SingleMachineBlockEntity machine) {
             machine.dropContents(level, pos);
         }
-        super.onRemove(oldState, level, pos, newState, isMoving);
     }
 }

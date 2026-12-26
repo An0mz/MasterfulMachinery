@@ -16,15 +16,14 @@ public class GearboxBlock extends Block implements IExtraBlock {
     private final RegistryGroupHolder groupHolder;
 
     public GearboxBlock(ExtraBlockModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
     }
 
     @Override
     public void generateModel(MMBlockstateProvider provider) {
-        var mdl = provider.connectedBlock(groupHolder.getBlock().getId(), Ref.Textures.GEARBOX_OVERLAY);
-        provider.simpleBlock(groupHolder.getBlock().get(), mdl);
+        provider.connectedBlock(this, Ref.Textures.GEARBOX_OVERLAY);
     }
 
     @Override

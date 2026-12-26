@@ -55,7 +55,7 @@ public class BotaniaManaPortStorage implements IPortStorage {
 
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
-        stored = tag.getInt("stored");
+        stored = tag.getIntOr("stored", 0);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.compat.jei;
 
+import io.ticticboom.mods.mm.compat.jei.ingredient.MMIngredientCodecs;
 import com.google.common.collect.ImmutableList;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.client.tool.MultiblockToolScreen;
@@ -38,7 +39,7 @@ import mezz.jei.api.runtime.IClickableIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.*;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.fml.ModList;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.world.item.ItemStack;
@@ -78,10 +79,10 @@ public class MMJeiPlugin implements IModPlugin {
         JeiRecipeLookup.setRuntime(null);
     }
 
-    public static final ResourceLocation UID = Ref.id("jei_plugin");
+    public static final Identifier UID = Ref.id("jei_plugin");
 
     @Override
-    public @NotNull ResourceLocation getPluginUid() {
+    public @NotNull Identifier getPluginUid() {
         return UID;
     }
 
@@ -145,20 +146,20 @@ public class MMJeiPlugin implements IModPlugin {
 
     @Override
     public void registerIngredients(IModIngredientRegistration registration) {
-        registration.register(MMJeiIngredients.ENERGY, ImmutableList.of(), new EnergyIngredientHelper(), new EnergyIngredientRenderer());
-        registration.register(MMJeiIngredients.PNEUMATIC_AIR, ImmutableList.of(), new PneumaticAirIngredientHelper(), new PneumaticAirIngredientRender());
-        registration.register(MMJeiIngredients.BOTANIA_MANA, ImmutableList.of(), new BotaniaManaIngredientHelper(), new BotaniaManaIngredientRenderer());
-        registration.register(MMJeiIngredients.CREATE_ROTATION, ImmutableList.of(), new CreateRotationIngredientHelper(), new CreateRotationIngredientRenderer());
-        registration.register(MMJeiIngredients.MEKANISM_HEAT, ImmutableList.of(), new HeatIngredientHelper(), new HeatIngredientRenderer());
-        registration.register(MMJeiIngredients.REPLICATION_MATTER, ImmutableList.of(), new MatterIngredientHelper(), new MatterIngredientRenderer());
-        registration.register(MMJeiIngredients.NUCLEAR_RADIATION, ImmutableList.of(), new RadiationIngredientHelper(), new RadiationIngredientRenderer());
-        registration.register(MMJeiIngredients.ENTITY, ImmutableList.of(), new EntityIngredientHelper(), new EntityIngredientRenderer());
-        registration.register(MMJeiIngredients.ARS_SOURCE, ImmutableList.of(), new ArsSourceIngredientHelper(), new ArsSourceIngredientRenderer());
-        registration.register(MMJeiIngredients.PROJECTE_EMC, ImmutableList.of(), new EmcIngredientHelper(), new EmcIngredientRenderer());
-        registration.register(MMJeiIngredients.ASTRAL_STARLIGHT, ImmutableList.of(), new StarlightIngredientHelper(), new StarlightIngredientRenderer());
-        registration.register(MMJeiIngredients.ETHERIA_ETHER, ImmutableList.of(), new EtherIngredientHelper(), new EtherIngredientRenderer());
+        registration.register(MMJeiIngredients.ENERGY, ImmutableList.of(), new EnergyIngredientHelper(), new EnergyIngredientRenderer(), MMIngredientCodecs.ENERGY);
+        registration.register(MMJeiIngredients.PNEUMATIC_AIR, ImmutableList.of(), new PneumaticAirIngredientHelper(), new PneumaticAirIngredientRender(), MMIngredientCodecs.AIR);
+        registration.register(MMJeiIngredients.BOTANIA_MANA, ImmutableList.of(), new BotaniaManaIngredientHelper(), new BotaniaManaIngredientRenderer(), MMIngredientCodecs.MANA);
+        registration.register(MMJeiIngredients.CREATE_ROTATION, ImmutableList.of(), new CreateRotationIngredientHelper(), new CreateRotationIngredientRenderer(), MMIngredientCodecs.ROTATION);
+        registration.register(MMJeiIngredients.MEKANISM_HEAT, ImmutableList.of(), new HeatIngredientHelper(), new HeatIngredientRenderer(), MMIngredientCodecs.HEAT);
+        registration.register(MMJeiIngredients.REPLICATION_MATTER, ImmutableList.of(), new MatterIngredientHelper(), new MatterIngredientRenderer(), MMIngredientCodecs.MATTER);
+        registration.register(MMJeiIngredients.NUCLEAR_RADIATION, ImmutableList.of(), new RadiationIngredientHelper(), new RadiationIngredientRenderer(), MMIngredientCodecs.RADIATION);
+        registration.register(MMJeiIngredients.ENTITY, ImmutableList.of(), new EntityIngredientHelper(), new EntityIngredientRenderer(), MMIngredientCodecs.ENTITY);
+        registration.register(MMJeiIngredients.ARS_SOURCE, ImmutableList.of(), new ArsSourceIngredientHelper(), new ArsSourceIngredientRenderer(), MMIngredientCodecs.SOURCE);
+        registration.register(MMJeiIngredients.PROJECTE_EMC, ImmutableList.of(), new EmcIngredientHelper(), new EmcIngredientRenderer(), MMIngredientCodecs.EMC);
+        registration.register(MMJeiIngredients.ASTRAL_STARLIGHT, ImmutableList.of(), new StarlightIngredientHelper(), new StarlightIngredientRenderer(), MMIngredientCodecs.STARLIGHT);
+        registration.register(MMJeiIngredients.ETHERIA_ETHER, ImmutableList.of(), new EtherIngredientHelper(), new EtherIngredientRenderer(), MMIngredientCodecs.ETHER);
         if (ModList.get().isLoaded("thaumaturge")) {
-            registration.register(MMJeiIngredients.THAUMATURGE_ESSENTIA, ImmutableList.of(), new EssentiaIngredientHelper(), new EssentiaIngredientRenderer());
+            registration.register(MMJeiIngredients.THAUMATURGE_ESSENTIA, ImmutableList.of(), new EssentiaIngredientHelper(), new EssentiaIngredientRenderer(), MMIngredientCodecs.ESSENTIA);
         }
     }
 
@@ -169,13 +170,13 @@ public class MMJeiPlugin implements IModPlugin {
             if (structure == null) {
                 continue;
             }
-            List<ResourceLocation> controllerIds = structure.controllerIds().getIds();
+            List<Identifier> controllerIds = structure.controllerIds().getIds();
             if (controllerIds.isEmpty()) {
                 Ref.LOG.error("Skipping JEI catalyst for structure {}: it lists no controllerIds.", structure.id());
                 continue;
             }
-            ResourceLocation location = controllerIds.get(0);
-            ItemStack stack = BuiltInRegistries.ITEM.get(location).getDefaultInstance();
+            Identifier location = controllerIds.get(0);
+            ItemStack stack = BuiltInRegistries.ITEM.getValue(location).getDefaultInstance();
             if (stack.isEmpty()) {
                 Ref.LOG.error("Skipping JEI catalyst for structure {}: no controller block '{}' exists. "
                         + "Either it is misspelled, or the controller it names was not loaded.", structure.id(), location);
@@ -234,7 +235,7 @@ public class MMJeiPlugin implements IModPlugin {
         });
     }
 
-    private static RecipeType<RecipeModel> recipeTypeFor(ResourceLocation structureId) {
+    private static RecipeType<RecipeModel> recipeTypeFor(Identifier structureId) {
         if (!MMConfig.JEI_RECIPE_SPLIT) {
             return MMRecipeCategory.RECIPE_TYPE;
         }

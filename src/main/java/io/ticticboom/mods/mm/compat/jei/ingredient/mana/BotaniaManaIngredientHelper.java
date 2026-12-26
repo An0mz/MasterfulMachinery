@@ -5,7 +5,7 @@ import io.ticticboom.mods.mm.compat.jei.ingredient.MMJeiIngredients;
 import mezz.jei.api.ingredients.IIngredientHelper;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.subtypes.UidContext;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public class BotaniaManaIngredientHelper implements IIngredientHelper<BotaniaManaStack> {
@@ -20,12 +20,12 @@ public class BotaniaManaIngredientHelper implements IIngredientHelper<BotaniaMan
     }
 
     @Override
-    public String getUniqueId(BotaniaManaStack botaniaManaStack, UidContext uidContext) {
+    public String getUid(BotaniaManaStack botaniaManaStack, UidContext uidContext) {
         return "botania/mana";
     }
 
     @Override
-    public ResourceLocation getResourceLocation(BotaniaManaStack botaniaManaStack) {
+    public Identifier getIdentifier(BotaniaManaStack botaniaManaStack) {
         return Ref.id("botania/mana");
     }
 

@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.ae2.pattern.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
@@ -22,13 +23,13 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
-public class Ae2PatternPortBlock extends Block implements IPortBlock, EntityBlock {
+public class Ae2PatternPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
     @Getter
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
 
     public Ae2PatternPortBlock(PortModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
     }
@@ -57,11 +58,8 @@ public class Ae2PatternPortBlock extends Block implements IPortBlock, EntityBloc
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moving) {
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
-            WorldUtil.scheduleNearbyValidation(sl, pos);
-        }
-        super.onRemove(state, level, pos, newState, moving);
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        WorldUtil.scheduleNearbyValidation(level, pos);
     }
 
     @Override

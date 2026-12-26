@@ -2,7 +2,7 @@ package io.ticticboom.mods.mm.client.util;
 
 import io.ticticboom.mods.mm.util.NumberText;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class CountFormat {
 
@@ -35,15 +35,15 @@ public final class CountFormat {
         return NumberText.grouped(amount);
     }
 
-    public static void drawSlotCount(GuiGraphics gfx, int slotX, int slotY, long count) {
+    public static void drawSlotCount(GuiGraphicsExtractor gfx, int slotX, int slotY, long count) {
         String text = compact(count);
         var font = Minecraft.getInstance().font;
         float scale = text.length() > 3 ? 0.5f : 1.0f;
         var pose = gfx.pose();
-        pose.pushPose();
-        pose.translate(slotX + 17, slotY + 17, 200);
-        pose.scale(scale, scale, 1.0f);
-        gfx.drawString(font, text, -font.width(text), -font.lineHeight, 0xFFFFFF, true);
-        pose.popPose();
+        pose.pushMatrix();
+        pose.translate(slotX + 17, slotY + 17);
+        pose.scale(scale, scale);
+        gfx.text(font, text, -font.width(text), -font.lineHeight, 0xFFFFFFFF, true);
+        pose.popMatrix();
     }
 }

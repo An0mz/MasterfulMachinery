@@ -2,7 +2,7 @@ package io.ticticboom.mods.mm.recipe.flex;
 
 import io.ticticboom.mods.mm.compat.mysticalagriculture.MACrops;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,7 +25,7 @@ public final class FlexItems {
     }
 
     public static ItemStack resolve(FlexTemplate template, ItemStack input) {
-        ResourceLocation inputId = BuiltInRegistries.ITEM.getKey(input.getItem());
+        Identifier inputId = BuiltInRegistries.ITEM.getKey(input.getItem());
         String text = template.apply(inputId.getNamespace(), inputId.getPath());
         if (text == null) {
             return ItemStack.EMPTY;
@@ -37,11 +37,11 @@ public final class FlexItems {
         if (text.equals("{ma:crux}")) {
             return fromMA(input, MACrops.Info::crux);
         }
-        ResourceLocation outputId = ResourceLocation.tryParse(text);
+        Identifier outputId = Identifier.tryParse(text);
         if (outputId == null || !BuiltInRegistries.ITEM.containsKey(outputId)) {
             return ItemStack.EMPTY;
         }
-        return new ItemStack(BuiltInRegistries.ITEM.get(outputId));
+        return new ItemStack(BuiltInRegistries.ITEM.getValue(outputId));
     }
 
     private static ItemStack fromMA(ItemStack input, Function<MACrops.Info, Item> part) {

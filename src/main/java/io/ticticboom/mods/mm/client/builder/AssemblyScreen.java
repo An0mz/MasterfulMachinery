@@ -6,12 +6,12 @@ import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockE
 import io.ticticboom.mods.mm.net.packet.AssemblyPkt;
 import io.ticticboom.mods.mm.structure.StructureModel;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.Block;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -68,37 +68,37 @@ public class AssemblyScreen extends Screen {
         List<StructureModel> candidates = be.getAssemblyCandidates();
         int index = Math.max(0, candidates.indexOf(structure));
         structure = candidates.get(Math.floorMod(index + step, candidates.size()));
-        PacketDistributor.sendToServer(new AssemblyPkt(be.getBlockPos(), AssemblyPkt.Action.SET_STRUCTURE, structure.id().toString(), 0));
+        ClientPacketDistributor.sendToServer(new AssemblyPkt(be.getBlockPos(), AssemblyPkt.Action.SET_STRUCTURE, structure.id().toString(), 0));
         rebuildWidgets();
     }
 
     private void cycleTier(String key, int step) {
         int next = TierPrefs.cycle(prefs.get(key), tierRows.rows().get(key).keySet(), step);
         prefs.set(key, next);
-        PacketDistributor.sendToServer(new AssemblyPkt(be.getBlockPos(), AssemblyPkt.Action.SET_TIER, key, next));
+        ClientPacketDistributor.sendToServer(new AssemblyPkt(be.getBlockPos(), AssemblyPkt.Action.SET_TIER, key, next));
     }
 
     private void start() {
         String shown = structure == null ? "" : structure.id().toString();
-        PacketDistributor.sendToServer(new AssemblyPkt(be.getBlockPos(), AssemblyPkt.Action.START, shown, 0));
+        ClientPacketDistributor.sendToServer(new AssemblyPkt(be.getBlockPos(), AssemblyPkt.Action.START, shown, 0));
         onClose();
     }
 
     @Override
-    public void renderBackground(@NotNull GuiGraphics gfx, int mouseX, int mouseY, float partial) {
-        super.renderBackground(gfx, mouseX, mouseY, partial);
+    public void extractBackground(@NotNull GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partial) {
+        super.extractBackground(gfx, mouseX, mouseY, partial);
         int height = 44 + tierRows.rows().size() * ROW + 24;
         gfx.fill(left, top, left + WIDTH, top + height, PANEL);
     }
 
     @Override
-    public void render(@NotNull GuiGraphics gfx, int mouseX, int mouseY, float partial) {
-        super.render(gfx, mouseX, mouseY, partial);
-        gfx.drawString(font, this.title, left + 8, top + 7, 0xFFFFFF, false);
+    public void extractRenderState(@NotNull GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partial) {
+        super.extractRenderState(gfx, mouseX, mouseY, partial);
+        gfx.text(font, this.title, left + 8, top + 7, 0xFFFFFFFF, false);
 
         int y = top + 22;
         Component name = structure == null ? Component.translatable("message.mm.assemble.no_structure") : structure.displayName();
-        gfx.drawString(font, name, left + 8, y + 1, 0xE0E0E0, false);
+        gfx.text(font, name, left + 8, y + 1, 0xFFE0E0E0, false);
         y += ROW + 4;
         boolean anyAdjusted = false;
         for (String key : tierRows.rows().keySet()) {
@@ -110,12 +110,12 @@ public class AssemblyScreen extends Screen {
             }
             boolean adjusted = tierRows.adjusted(key, preferred);
             anyAdjusted |= adjusted;
-            gfx.drawString(font, font.plainSubstrByWidth(label.getString(), WIDTH - 60) + (adjusted ? " *" : ""),
-                    left + 8, y + 1, adjusted ? 0xFFD84D : 0xE0E0E0, false);
+            gfx.text(font, font.plainSubstrByWidth(label.getString(), WIDTH - 60) + (adjusted ? " *" : ""),
+                    left + 8, y + 1, adjusted ? 0xFFFFD84D : 0xFFE0E0E0, false);
             y += ROW;
         }
         if (anyAdjusted) {
-            gfx.drawString(font, Component.translatable("gui.mm.assemble.adjusted").withStyle(ChatFormatting.GRAY), left + 8, y - 2, 0x9A9A9A, false);
+            gfx.text(font, Component.translatable("gui.mm.assemble.adjusted").withStyle(ChatFormatting.GRAY), left + 8, y - 2, 0xFF9A9A9A, false);
         }
     }
 

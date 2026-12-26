@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.port.item.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import io.ticticboom.mods.mm.networklink.NetworkLink;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
@@ -28,13 +29,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public class ItemPortBlock extends Block implements IPortBlock, EntityBlock {
+public class ItemPortBlock extends Block implements IPortBlock, EntityBlock, RemovalAwareBlock {
     private final PortModel model;
     private final RegistryGroupHolder groupHolder;
     private final boolean isInput;
 
     public ItemPortBlock(PortModel model, RegistryGroupHolder groupHolder, boolean isInput) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         this.isInput = isInput;
@@ -62,22 +63,16 @@ public class ItemPortBlock extends Block implements IPortBlock, EntityBlock {
     }
 
     @Override
-    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean p_60519_) {
-        if (!state.is(newState.getBlock())) {
-            NetworkLink.beforePortRemoved(level, pos);
-        }
+    public void beforeRemoved(BlockState state, ServerLevel level, BlockPos pos) {
+        NetworkLink.beforePortRemoved(level, pos);
         var be = level.getBlockEntity(pos);
-        if (!state.is(newState.getBlock()) && be instanceof ItemPortBlockEntity pbe) {
+        if (be instanceof ItemPortBlockEntity pbe) {
             var storage = (ItemPortStorage) pbe.getStorage();
             var handler = storage.getHandler();
             Containers.dropContents(level, pos, handler.getStacks());
         }
 
-        if (!state.is(newState.getBlock()) && level instanceof ServerLevel sl) {
-            WorldUtil.scheduleNearbyValidation(sl, pos);
-        }
-
-        super.onRemove(state, level, pos, newState, p_60519_);
+        WorldUtil.scheduleNearbyValidation(level, pos);
     }
 
     @Override

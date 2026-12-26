@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.client.fx;
 
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import net.minecraft.client.gui.components.debug.DebugScreenProfile;
 import io.ticticboom.mods.mm.Ref;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -7,7 +9,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
+import net.neoforged.neoforge.client.event.RegisterDebugEntriesEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 @EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
@@ -88,12 +90,15 @@ public final class FxStats {
     }
 
     @SubscribeEvent
-    public static void onDebugText(CustomizeGuiOverlayEvent.DebugText event) {
-        if (avgMachines < 0.05) {
-            return;
-        }
-        event.getLeft().add(String.format("MM effects: %.2f ms, %d quads, %d particles, %d machines",
+    public static void onDebugEntries(RegisterDebugEntriesEvent event) {
+        var id = Ref.id("effects");
+        event.register(id, (displayer, level, clientChunk, serverChunk) -> {
+            if (avgMachines >= 0.05) {
+                displayer.addLine(String.format("MM effects: %.2f ms, %d quads, %d particles, %d machines",
                 avgMs, Math.round(avgQuads), Math.round(avgParticles), Math.round(avgMachines)));
+            }
+        });
+        event.includeInProfile(id, DebugScreenProfile.DEFAULT, DebugScreenEntryStatus.IN_OVERLAY);
     }
 
     @SubscribeEvent

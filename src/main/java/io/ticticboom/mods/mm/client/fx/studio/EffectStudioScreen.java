@@ -1,5 +1,9 @@
 package io.ticticboom.mods.mm.client.fx.studio;
 
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import io.ticticboom.mods.mm.client.render.LineBoxes;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -19,19 +23,17 @@ import io.ticticboom.mods.mm.structure.attachment.visuals.VisualsStructureAttach
 import io.ticticboom.mods.mm.structure.layout.PositionedLayoutPiece;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -125,7 +127,7 @@ public class EffectStudioScreen extends Screen {
     @Nullable
     private JsonObject newSpotEffect;
     @Nullable
-    private ResourceLocation newSpotId;
+    private Identifier newSpotId;
     @Nullable
     private String renaming;
     @Nullable
@@ -277,7 +279,7 @@ public class EffectStudioScreen extends Screen {
         }).bounds(viewport.x(), by, 90, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.save"), b -> {
             boolean ok = EffectStudio.save(session);
-            minecraft.player.displayClientMessage(Component.translatable(ok ? "gui.mm.effect_studio.saved" : "gui.mm.effect_studio.save_failed"), true);
+            minecraft.player.sendOverlayMessage(Component.translatable(ok ? "gui.mm.effect_studio.saved" : "gui.mm.effect_studio.save_failed"));
         }).bounds(viewport.x() + 94, by, 60, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.close"), b -> onClose())
                 .bounds(viewport.x() + 158, by, 60, 20).build());
@@ -468,7 +470,7 @@ public class EffectStudioScreen extends Screen {
                 cancelPlacing(MINE + renaming);
                 mine = EffectStudio.userPresets();
             } else {
-                minecraft.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.preset_failed"), true);
+                minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.preset_failed"));
             }
         }
         renaming = null;
@@ -477,7 +479,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void savePreset() {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         if (id == null || presetNameBox == null) {
             return;
         }
@@ -491,9 +493,9 @@ public class EffectStudioScreen extends Screen {
         if (EffectStudio.saveUserPreset(name, json)) {
             cancelPlacing(MINE + name);
             mine = EffectStudio.userPresets();
-            minecraft.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.preset_saved", pretty(name)), true);
+            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.preset_saved", pretty(name)));
         } else {
-            minecraft.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.preset_failed"), true);
+            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.preset_failed"));
         }
         saving = false;
         rebuildWidgets();
@@ -502,7 +504,7 @@ public class EffectStudioScreen extends Screen {
 
     private void buildInspector() {
         int px = width - PANEL - 6;
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         String current = id != null ? label(session.effects.get(session.selected))
                 : Component.translatable(session.effects.isEmpty() ? "gui.mm.effect_studio.dropdown.none" : "gui.mm.effect_studio.dropdown.pick",
                 session.effects.size()).getString();
@@ -688,7 +690,7 @@ public class EffectStudioScreen extends Screen {
     private static final Set<String> LIQUID_COLOUR = Set.of("stream", "drip", "drops", "pool", "ripple", "seep", "emitter", "beam", "glow");
     private static final Set<String> LIQUID_LOOK = Set.of("stream", "drip", "drops", "pool", "ripple", "seep");
 
-    private int buildFluid(int px, int y, ResourceLocation id) {
+    private int buildFluid(int px, int y, Identifier id) {
         rowLabels.add(new Object[]{px, y, Component.translatable("gui.mm.effect_studio.fluid.title").getString(), 0xFFFFFFFF});
         y += 12;
         String port = effectPort();
@@ -792,13 +794,13 @@ public class EffectStudioScreen extends Screen {
         var be = EffectStudio.machine(session);
         if (key == null || be == null || be.getFormedRotation() == null
                 || !VisualsStructureAttachment.isFluidPort(be.getLevel(), be.getBlockPos(), model.layout(), be.getFormedRotation(), key)) {
-            minecraft.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.fluid.not_port"), true);
+            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.fluid.not_port"));
             return;
         }
         setPort(key);
     }
 
-    private int liquidState(ResourceLocation id, String key) {
+    private int liquidState(Identifier id, String key) {
         JsonObject fx = base(id);
         if (fx == null || !fx.has("layers")) {
             return -1;
@@ -819,7 +821,7 @@ public class EffectStudioScreen extends Screen {
         return total == 0 ? -1 : on == 0 ? 0 : on == total ? 2 : 1;
     }
 
-    private void setLiquid(ResourceLocation id, String key, boolean on) {
+    private void setLiquid(Identifier id, String key, boolean on) {
         JsonObject fx = base(id);
         if (fx == null || !fx.has("layers")) {
             return;
@@ -877,19 +879,19 @@ public class EffectStudioScreen extends Screen {
         String port = effectPort();
         VertexConsumer lines = null;
         if (port != null) {
-            lines = buffers.getBuffer(RenderType.lines());
+            lines = buffers.getBuffer(RenderTypes.lines());
             for (PositionedLayoutPiece piece : model.layout().getPositionedPieces()) {
                 if (port.equals(piece.piece().valueId())) {
                     BlockPos p = piece.pos();
-                    LevelRenderer.renderLineBox(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
+                    LineBoxes.draw(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
                             0.25f, 0.8f, 1f, 1f);
                 }
             }
         }
         if (pickingPort && hover != null) {
-            lines = lines == null ? buffers.getBuffer(RenderType.lines()) : lines;
+            lines = lines == null ? buffers.getBuffer(RenderTypes.lines()) : lines;
             BlockPos p = hover.getBlockPos();
-            LevelRenderer.renderLineBox(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
+            LineBoxes.draw(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
                     1f, 1f, 0.33f, 1f);
         }
     }
@@ -921,7 +923,7 @@ public class EffectStudioScreen extends Screen {
         return emitter;
     }
 
-    private void setTurn(ResourceLocation id, String key, int degrees) {
+    private void setTurn(Identifier id, String key, int degrees) {
         JsonObject fx = base(id);
         if (fx == null || !fx.has("layers")) {
             return;
@@ -993,7 +995,7 @@ public class EffectStudioScreen extends Screen {
         return result;
     }
 
-    private void setSeep(ResourceLocation id, String key, @Nullable JsonElement value) {
+    private void setSeep(Identifier id, String key, @Nullable JsonElement value) {
         JsonObject fx = base(id);
         if (fx == null) {
             return;
@@ -1036,7 +1038,7 @@ public class EffectStudioScreen extends Screen {
         return seep.has("at") && seep.get("at").isJsonPrimitive() ? seep.get("at").getAsString() : "drips";
     }
 
-    private void setSideStreams(ResourceLocation id, String side, int count) {
+    private void setSideStreams(Identifier id, String side, int count) {
         JsonObject fx = base(id);
         if (fx == null) {
             return;
@@ -1082,7 +1084,7 @@ public class EffectStudioScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void cycleSideStreams(ResourceLocation id, String side, int point) {
+    private void cycleSideStreams(Identifier id, String side, int point) {
         JsonObject seep = firstSeep(base(id));
         if (seep == null) {
             return;
@@ -1128,7 +1130,7 @@ public class EffectStudioScreen extends Screen {
         return seepFaces(holder);
     }
 
-    private void setSeepFaces(ResourceLocation id, @Nullable JsonElement faces) {
+    private void setSeepFaces(Identifier id, @Nullable JsonElement faces) {
         JsonObject fx = base(id);
         if (fx == null) {
             return;
@@ -1150,7 +1152,7 @@ public class EffectStudioScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void toggleSeepFace(ResourceLocation id, String side, int point) {
+    private void toggleSeepFace(Identifier id, String side, int point) {
         JsonObject seep = firstSeep(base(id));
         if (seep == null) {
             return;
@@ -1191,7 +1193,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void dropSeepPoint(String anchor, int index) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject fx = id == null ? null : base(id);
         if (fx == null || !fx.has("layers")) {
             return;
@@ -1224,7 +1226,7 @@ public class EffectStudioScreen extends Screen {
         if (session.tab != 2 || placing != null || adding != null || pickingBlocks != null || facePicking || pickingPort) {
             return result;
         }
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject fx = id == null ? null : base(id);
         if (fx == null || !fx.has("layers")) {
             return result;
@@ -1286,7 +1288,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void dragArrow(double mouseX, double mouseY) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         double[] arrow = null;
         for (double[] a : arrows()) {
             if ((int) a[0] == arrowLayer) {
@@ -1310,7 +1312,7 @@ public class EffectStudioScreen extends Screen {
         double tx = arrow[4];
         double ty = arrow[5];
         double tz = arrow[6];
-        if (hasAltDown()) {
+        if (Minecraft.getInstance().hasAltDown()) {
             double[] s0 = view.project(tx - origin.getX(), arrowTipY - origin.getY(), tz - origin.getZ());
             double[] s1 = view.project(tx - origin.getX(), arrowTipY + 1 - origin.getY(), tz - origin.getZ());
             if (s0 == null || s1 == null || Math.abs(s1[1] - s0[1]) < 1e-3) {
@@ -1358,7 +1360,7 @@ public class EffectStudioScreen extends Screen {
         rescale(id);
     }
 
-    private void reroll(ResourceLocation id) {
+    private void reroll(Identifier id) {
         JsonObject fx = base(id);
         if (fx == null) {
             return;
@@ -1625,7 +1627,7 @@ public class EffectStudioScreen extends Screen {
             return;
         }
         Handle row = findHandle(name, index);
-        if (hasControlDown() && handleName != null && row != null && adding == null && placing == null && pickingBlocks == null) {
+        if (Minecraft.getInstance().hasControlDown() && handleName != null && row != null && adding == null && placing == null && pickingBlocks == null) {
             toggleSelect(row);
             rebuildWidgets();
             return;
@@ -1808,7 +1810,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void editLinks(String name, java.util.function.Consumer<List<int[]>> change) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject fx = id == null ? null : base(id);
         if (fx == null || !linkedOf(fx).contains(name)) {
             return;
@@ -1863,7 +1865,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private boolean linking() {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         return adding != null && linkFrom >= 0 && id != null && linkedOf(base(id)).contains(adding)
                 && linkFrom < pointsOf(selectedAnchors().get(adding)).size();
     }
@@ -1874,7 +1876,7 @@ public class EffectStudioScreen extends Screen {
         }
         remember();
         link(adding, linkFrom, target.index());
-        if (hasControlDown()) {
+        if (Minecraft.getInstance().hasControlDown()) {
             linkFrom = target.index();
         } else {
             adding = null;
@@ -1989,7 +1991,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void addPoint(BlockHitResult hit) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         if (id == null || adding == null) {
             adding = null;
             return;
@@ -2026,7 +2028,7 @@ public class EffectStudioScreen extends Screen {
             link(adding, linkFrom, index);
             linkFrom = index;
         }
-        if (!hasControlDown()) {
+        if (!Minecraft.getInstance().hasControlDown()) {
             adding = null;
         }
         rebuildWidgets();
@@ -2035,11 +2037,11 @@ public class EffectStudioScreen extends Screen {
     private EffectStudio.Snapshot snapshot() {
         var effects = new ArrayList<JsonObject>();
         session.effects.forEach(e -> effects.add(e.deepCopy()));
-        var edited = new LinkedHashMap<ResourceLocation, JsonObject>();
+        var edited = new LinkedHashMap<Identifier, JsonObject>();
         session.edited.forEach((k, v) -> edited.put(k, v.deepCopy()));
-        var originals = new HashMap<ResourceLocation, JsonObject>();
+        var originals = new HashMap<Identifier, JsonObject>();
         session.originals.forEach((k, v) -> originals.put(k, v.deepCopy()));
-        var sliders = new HashMap<ResourceLocation, double[]>();
+        var sliders = new HashMap<Identifier, double[]>();
         session.sliders.forEach((k, v) -> sliders.put(k, v.clone()));
         return new EffectStudio.Snapshot(effects, edited, originals, sliders, new HashMap<>(session.colors), session.selected);
     }
@@ -2258,7 +2260,7 @@ public class EffectStudioScreen extends Screen {
             lastMouseY = mouseY;
         }
         var origin = model.layout().getCharGrid().getControllerPos();
-        if (h.height() || hasAltDown()) {
+        if (h.height() || Minecraft.getInstance().hasAltDown()) {
             double[] s0 = view.project(h.x() - origin.getX(), dragY - origin.getY(), h.z() - origin.getZ());
             double[] s1 = view.project(h.x() - origin.getX(), dragY + 1 - origin.getY(), h.z() - origin.getZ());
             if (s0 == null || s1 == null || Math.abs(s1[1] - s0[1]) < 1e-3) {
@@ -2334,7 +2336,7 @@ public class EffectStudioScreen extends Screen {
             }
         }
         if (removable.size() < targets.size()) {
-            minecraft.player.displayClientMessage(Component.translatable("gui.mm.effect_studio.kept_one"), true);
+            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.kept_one"));
         }
         if (removable.isEmpty()) {
             return;
@@ -2367,16 +2369,16 @@ public class EffectStudioScreen extends Screen {
         changed(h.name());
     }
 
-    private ResourceLocation newEffectId() {
+    private Identifier newEffectId() {
         int n = 1;
-        ResourceLocation id;
+        Identifier id;
         do {
             id = session.structure.withSuffix("_fx" + n++);
         } while (FxManager.source(id) != null || session.edited.containsKey(id));
         return id;
     }
 
-    private boolean copyDefinition(ResourceLocation id, ResourceLocation copy, JsonObject json) {
+    private boolean copyDefinition(Identifier id, Identifier copy, JsonObject json) {
         if (json.has("name")) {
             json.addProperty("name", json.get("name").getAsString() + " copy");
         }
@@ -2397,13 +2399,13 @@ public class EffectStudioScreen extends Screen {
         return true;
     }
 
-    private void duplicate(ResourceLocation id) {
+    private void duplicate(Identifier id) {
         JsonObject current = base(id);
         if (current == null) {
             return;
         }
         remember();
-        ResourceLocation copy = newEffectId();
+        Identifier copy = newEffectId();
         if (!copyDefinition(id, copy, current.deepCopy())) {
             session.undo.remove(session.undo.size() - 1);
             updateHistoryButtons();
@@ -2419,7 +2421,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void splitSpot(Handle h) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject anchors = selectedAnchors();
         List<double[]> points = pointsOf(anchors.get(h.name()));
         if (id == null || h.height() || points.size() <= 1 || h.index() >= points.size()) {
@@ -2468,7 +2470,7 @@ public class EffectStudioScreen extends Screen {
             }
         }
         remember();
-        ResourceLocation copy = newEffectId();
+        Identifier copy = newEffectId();
         if (!copyDefinition(id, copy, json)) {
             session.undo.remove(session.undo.size() - 1);
             updateHistoryButtons();
@@ -2760,7 +2762,7 @@ public class EffectStudioScreen extends Screen {
         if (!group.isEmpty()) {
             return new String[]{"centre", "delete"};
         }
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         var entries = new ArrayList<String>();
         String target = id == null ? null : arcTargetAt(h);
         if (target != null && selectedAnchors().has(target) && selectedAnchors().get(target).isJsonArray()) {
@@ -2872,7 +2874,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void toggleSkip(int layerIndex, int point) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject fx = id == null ? null : base(id);
         if (fx == null || layerIndex >= fx.getAsJsonArray("layers").size()) {
             return;
@@ -2902,7 +2904,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void dropSkipPoint(String anchor, int index) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject fx = id == null ? null : base(id);
         if (fx == null || !fx.has("layers")) {
             return;
@@ -2961,7 +2963,7 @@ public class EffectStudioScreen extends Screen {
 
     @Nullable
     private String arcTargetAt(Handle h) {
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         if (id == null) {
             return null;
         }
@@ -2983,7 +2985,7 @@ public class EffectStudioScreen extends Screen {
 
     private Component menuLabel(String entry, Handle h) {
         if (entry.startsWith("layer:")) {
-            ResourceLocation id = selectedId();
+            Identifier id = selectedId();
             JsonObject fx = id == null ? null : base(id);
             int index = Integer.parseInt(entry.substring(6));
             if (fx == null || index >= fx.getAsJsonArray("layers").size()) {
@@ -3011,16 +3013,16 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Nullable
-    private ResourceLocation selectedId() {
+    private Identifier selectedId() {
         if (session.selected < 0 || session.selected >= session.effects.size()) {
             return null;
         }
         JsonObject effect = session.effects.get(session.selected);
-        return effect.has("fx") ? ResourceLocation.tryParse(effect.get("fx").getAsString()) : null;
+        return effect.has("fx") ? Identifier.tryParse(effect.get("fx").getAsString()) : null;
     }
 
     private String label(JsonObject effect) {
-        ResourceLocation id = effect.has("fx") ? ResourceLocation.tryParse(effect.get("fx").getAsString()) : null;
+        Identifier id = effect.has("fx") ? Identifier.tryParse(effect.get("fx").getAsString()) : null;
         JsonObject json = id == null ? null : session.edited.getOrDefault(id, FxManager.source(id));
         if (json != null && json.has("name")) {
             return pretty(json.get("name").getAsString());
@@ -3114,7 +3116,7 @@ public class EffectStudioScreen extends Screen {
             faces.put(step[0], hit.getDirection());
             appendPoint(pending, step[0], point(at.x + origin.getX(), at.y + origin.getY(), at.z + origin.getZ()));
             boolean needsMore = linkedOf(preset(placing)).contains(step[0]) && pointsOf(pending.get(step[0])).size() < 2;
-            held = hasControlDown() || needsMore ? step[0] : null;
+            held = Minecraft.getInstance().hasControlDown() || needsMore ? step[0] : null;
         }
         if (currentStep() == null) {
             finish();
@@ -3210,7 +3212,7 @@ public class EffectStudioScreen extends Screen {
         if (getFocused() instanceof EditBox) {
             return;
         }
-        long window = minecraft.getWindow().getWindow();
+        long window = minecraft.getWindow().handle();
         float speed = 8 * dt;
         float forward = (key(window, GLFW.GLFW_KEY_W) ? speed : 0) - (key(window, GLFW.GLFW_KEY_S) ? speed : 0);
         float strafe = (key(window, GLFW.GLFW_KEY_D) ? speed : 0) - (key(window, GLFW.GLFW_KEY_A) ? speed : 0);
@@ -3253,7 +3255,7 @@ public class EffectStudioScreen extends Screen {
                 }
             }
         }
-        ResourceLocation id = newEffectId();
+        Identifier id = newEffectId();
         JsonObject chosen = preset(placing);
         if (chosen == null) {
             placing = null;
@@ -3317,7 +3319,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Nullable
-    private JsonObject base(ResourceLocation id) {
+    private JsonObject base(Identifier id) {
         JsonObject current = session.edited.getOrDefault(id, FxManager.source(id));
         return current == null ? null : session.originals.computeIfAbsent(id, k -> current.deepCopy());
     }
@@ -3455,7 +3457,7 @@ public class EffectStudioScreen extends Screen {
         }
     }
 
-    private void addPart(ResourceLocation id, String name) {
+    private void addPart(Identifier id, String name) {
         JsonObject base = base(id);
         JsonObject effect = session.effects.get(session.selected);
         if (base == null || !base.has("layers")) {
@@ -3500,7 +3502,7 @@ public class EffectStudioScreen extends Screen {
         rebuildWidgets();
     }
 
-    private double[] sliderValues(ResourceLocation id) {
+    private double[] sliderValues(Identifier id) {
         double[] values = session.sliders.get(id);
         if (values == null || values.length < 9) {
             double[] next = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
@@ -3522,7 +3524,7 @@ public class EffectStudioScreen extends Screen {
         };
     }
 
-    private boolean rescale(ResourceLocation id) {
+    private boolean rescale(Identifier id) {
         JsonObject base = base(id);
         if (base == null) {
             return false;
@@ -3612,8 +3614,8 @@ public class EffectStudioScreen extends Screen {
         Vec3 at = snap(hover);
         boolean underside = step != null ? undersides.contains(name) : selectedId() != null && undersidesOf(base(selectedId())).contains(name);
         boolean ok = !underside || hover.getDirection() == Direction.DOWN;
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
-        LevelRenderer.renderLineBox(pose, lines, new AABB(at.x - 0.06, at.y - 0.06, at.z - 0.06, at.x + 0.06, at.y + 0.06, at.z + 0.06),
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
+        LineBoxes.draw(pose, lines, new AABB(at.x - 0.06, at.y - 0.06, at.z - 0.06, at.x + 0.06, at.y + 0.06, at.z + 0.06),
                 ok ? 0.25f : 1f, ok ? 1f : 0.2f, 0.2f, 1f);
         if (!underside || !ok) {
             return;
@@ -3627,8 +3629,8 @@ public class EffectStudioScreen extends Screen {
         boolean lands = at.y - ghostFloor > 0.05;
         float r = lands ? 0.25f : 1f;
         float g = lands ? 1f : 0.2f;
-        LevelRenderer.renderLineBox(pose, lines, new AABB(at.x - 0.01, ghostFloor, at.z - 0.01, at.x + 0.01, at.y, at.z + 0.01), r, g, 0.2f, 1f);
-        LevelRenderer.renderLineBox(pose, lines, new AABB(at.x - 0.2, ghostFloor, at.z - 0.2, at.x + 0.2, ghostFloor + 0.01, at.z + 0.2), r, g, 0.2f, 1f);
+        LineBoxes.draw(pose, lines, new AABB(at.x - 0.01, ghostFloor, at.z - 0.01, at.x + 0.01, at.y, at.z + 0.01), r, g, 0.2f, 1f);
+        LineBoxes.draw(pose, lines, new AABB(at.x - 0.2, ghostFloor, at.z - 0.2, at.x + 0.2, ghostFloor + 0.01, at.z + 0.2), r, g, 0.2f, 1f);
     }
 
     @Nullable
@@ -3642,7 +3644,7 @@ public class EffectStudioScreen extends Screen {
         }
         var origin = model.layout().getCharGrid().getControllerPos();
         Set<String> linked = linkedOf(preset(placing));
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         int index = 0;
         for (String[] step : steps) {
             if (step[1].equals("auto")) {
@@ -3660,7 +3662,7 @@ public class EffectStudioScreen extends Screen {
                 for (PositionedLayoutPiece piece : model.layout().getPositionedPieces()) {
                     if (key.equals(piece.piece().valueId())) {
                         BlockPos p = piece.pos();
-                        LevelRenderer.renderLineBox(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
+                        LineBoxes.draw(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
                                 r, g, b, 1f);
                     }
                 }
@@ -3671,7 +3673,7 @@ public class EffectStudioScreen extends Screen {
                 double x = points.get(j)[0] - origin.getX();
                 double y = points.get(j)[1] - origin.getY();
                 double z = points.get(j)[2] - origin.getZ();
-                LevelRenderer.renderLineBox(pose, lines, new AABB(x - 0.08, y - 0.08, z - 0.08, x + 0.08, y + 0.08, z + 0.08), r, g, b, 1f);
+                LineBoxes.draw(pose, lines, new AABB(x - 0.08, y - 0.08, z - 0.08, x + 0.08, y + 0.08, z + 0.08), r, g, b, 1f);
                 if (linked.contains(step[0]) && j > 0) {
                     double[] a = points.get(j - 1);
                     line(lines, pose, a[0] - origin.getX(), a[1] - origin.getY(), a[2] - origin.getZ(), x, y, z, 0xFF9FD8FF);
@@ -3694,14 +3696,14 @@ public class EffectStudioScreen extends Screen {
         } else {
             max[axis] = min[axis] + 0.01;
         }
-        LevelRenderer.renderLineBox(pose, lines, new AABB(min[0], min[1], min[2], max[0], max[1], max[2]), r, g, b, 1f);
+        LineBoxes.draw(pose, lines, new AABB(min[0], min[1], min[2], max[0], max[1], max[2]), r, g, b, 1f);
     }
 
     private void renderFaces(PoseStack pose, MultiBufferSource buffers) {
         if (!facePicking) {
             return;
         }
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         for (Face face : centreFaces) {
             faceOutline(pose, lines, face, 0.25f, 1f, 0.9f);
         }
@@ -3713,7 +3715,7 @@ public class EffectStudioScreen extends Screen {
         if (middle == null || h == null) {
             return;
         }
-        LevelRenderer.renderLineBox(pose, lines, new AABB(middle[0] - 0.08, middle[1] - 0.08, middle[2] - 0.08, middle[0] + 0.08, middle[1] + 0.08, middle[2] + 0.08), 1f, 1f, 1f, 1f);
+        LineBoxes.draw(pose, lines, new AABB(middle[0] - 0.08, middle[1] - 0.08, middle[2] - 0.08, middle[0] + 0.08, middle[1] + 0.08, middle[2] + 0.08), 1f, 1f, 1f, 1f);
         var origin = model.layout().getCharGrid().getControllerPos();
         line(lines, pose, h.x() - origin.getX(), h.y() - origin.getY(), h.z() - origin.getZ(), middle[0], middle[1], middle[2], 0xFFFFFF55);
     }
@@ -3724,7 +3726,7 @@ public class EffectStudioScreen extends Screen {
         }
         var origin = model.layout().getCharGrid().getControllerPos();
         JsonObject anchors = selectedAnchors();
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         for (int i = 0; i < spots.size(); i++) {
             int color = SPOT_COLORS[i % SPOT_COLORS.length];
             float r = ((color >> 16) & 0xFF) / 255f;
@@ -3739,11 +3741,11 @@ public class EffectStudioScreen extends Screen {
                 boolean selected = isSelected(spots.get(i), j);
                 boolean hot = hovered != null && hovered.name().equals(spots.get(i)) && hovered.index() == j;
                 double size = selected || hot ? 0.09 : spots.get(i).equals(adding) ? 0.07 : 0.05;
-                LevelRenderer.renderLineBox(pose, lines, new AABB(x - size, y - size, z - size, x + size, y + size, z + size),
+                LineBoxes.draw(pose, lines, new AABB(x - size, y - size, z - size, x + size, y + size, z + size),
                         selected ? 1f : r, selected ? 1f : g, selected ? 1f : b, 1f);
             }
         }
-        ResourceLocation selectedFx = selectedId();
+        Identifier selectedFx = selectedId();
         JsonObject fx = selectedFx == null ? null : base(selectedFx);
         for (String name : linkedOf(fx)) {
             List<double[]> points = pointsOf(anchors.get(name));
@@ -3776,7 +3778,7 @@ public class EffectStudioScreen extends Screen {
             double y = h.y() - origin.getY();
             double z = h.z() - origin.getZ();
             double size = selected || hot ? 0.3 : 0.2;
-            LevelRenderer.renderLineBox(pose, lines, new AABB(x - size, y, z - size, x + size, y + 0.005, z + size),
+            LineBoxes.draw(pose, lines, new AABB(x - size, y, z - size, x + size, y + 0.005, z + size),
                     selected ? 1f : 0.8f, selected ? 1f : 0.8f, selected ? 1f : 0.8f, 1f);
         }
     }
@@ -3793,8 +3795,8 @@ public class EffectStudioScreen extends Screen {
         float ny = (float) (dy / length);
         float nz = (float) (dz / length);
         PoseStack.Pose last = pose.last();
-        vc.addVertex(last, (float) x1, (float) y1, (float) z1).setColor(color).setNormal(last, nx, ny, nz);
-        vc.addVertex(last, (float) x2, (float) y2, (float) z2).setColor(color).setNormal(last, nx, ny, nz);
+        vc.addVertex(last, (float) x1, (float) y1, (float) z1).setColor(color).setNormal(last, nx, ny, nz).setLineWidth(LineBoxes.width());
+        vc.addVertex(last, (float) x2, (float) y2, (float) z2).setColor(color).setNormal(last, nx, ny, nz).setLineWidth(LineBoxes.width());
     }
 
     private void renderPickedBlocks(PoseStack pose, MultiBufferSource buffers) {
@@ -3802,12 +3804,12 @@ public class EffectStudioScreen extends Screen {
             return;
         }
         var origin = model.layout().getCharGrid().getControllerPos();
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         for (int[] b : blockList(selectedAnchors().get(pickingBlocks))) {
             double x = b[0] - origin.getX();
             double y = b[1] - origin.getY();
             double z = b[2] - origin.getZ();
-            LevelRenderer.renderLineBox(pose, lines, new AABB(x - 0.02, y - 0.02, z - 0.02, x + 1.02, y + 1.02, z + 1.02), 1f, 0.85f, 0.3f, 1f);
+            LineBoxes.draw(pose, lines, new AABB(x - 0.02, y - 0.02, z - 0.02, x + 1.02, y + 1.02, z + 1.02), 1f, 0.85f, 0.3f, 1f);
         }
     }
 
@@ -3817,7 +3819,7 @@ public class EffectStudioScreen extends Screen {
             return;
         }
         var origin = model.layout().getCharGrid().getControllerPos();
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+        VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         for (double[] a : arrows) {
             double x0 = a[1] - origin.getX();
             double y0 = a[2] - origin.getY();
@@ -3827,7 +3829,7 @@ public class EffectStudioScreen extends Screen {
             double z1 = a[6] - origin.getZ();
             line(lines, pose, x0, y0, z0, x1, y1, z1, 0xFFFF9A30);
             double size = (int) a[0] == arrowLayer ? 0.09 : 0.06;
-            LevelRenderer.renderLineBox(pose, lines, new AABB(x1 - size, y1 - size, z1 - size, x1 + size, y1 + size, z1 + size), 1f, 0.6f, 0.2f, 1f);
+            LineBoxes.draw(pose, lines, new AABB(x1 - size, y1 - size, z1 - size, x1 + size, y1 + size, z1 + size), 1f, 0.6f, 0.2f, 1f);
         }
     }
 
@@ -3854,8 +3856,8 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        super.render(gfx, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(gfx, mouseX, mouseY, partialTick);
         if (view == null) {
             return;
         }
@@ -3868,19 +3870,19 @@ public class EffectStudioScreen extends Screen {
             linkTarget = null;
         }
         gfx.fill(viewport.x(), viewport.y(), viewport.x() + viewport.w(), viewport.y() + viewport.h(), 0x66000000);
-        gfx.pose().pushPose();
-        gfx.pose().setIdentity();
+        gfx.pose().pushMatrix();
+        gfx.pose().identity();
         view.setViewport(viewport);
         view.init();
         view.render(gfx, mouseX, mouseY, viewport.contains(mouseX, mouseY));
-        gfx.pose().popPose();
+        gfx.pose().popMatrix();
         if (!worldReady) {
             worldReady = true;
             rebuildWidgets();
         }
         if (!session.collapsed) {
-            gfx.drawString(font, Component.translatable("gui.mm.effect_studio.add_effect"), 6, 8, 0xFFFFFF);
-            gfx.drawString(font, Component.translatable("gui.mm.effect_studio.placed"), width - PANEL - 6, 8, 0xFFFFFF);
+            gfx.text(font, Component.translatable("gui.mm.effect_studio.add_effect"), 6, 8, 0xFFFFFFFF);
+            gfx.text(font, Component.translatable("gui.mm.effect_studio.placed"), width - PANEL - 6, 8, 0xFFFFFFFF);
         }
         String[] step = placing == null ? null : currentStep();
         boolean underside = step != null ? undersides.contains(step[0])
@@ -3907,12 +3909,12 @@ public class EffectStudioScreen extends Screen {
             hint = Component.translatable("gui.mm.effect_studio.controls");
         }
         boolean wrong = underside && hover != null && hover.getDirection() != Direction.DOWN;
-        int hintColor = wrong ? 0xFF5555 : step != null || adding != null || pickingBlocks != null || facePicking || pickingPort ? 0xFFFF55 : 0xA0A0A0;
+        int hintColor = wrong ? 0xFFFF5555 : step != null || adding != null || pickingBlocks != null || facePicking || pickingPort ? 0xFFFFFF55 : 0xFFA0A0A0;
         var hintLines = font.split(hint, viewport.w() - 12);
         int shown = Math.min(4, hintLines.size());
         gfx.fill(viewport.x(), viewport.y(), viewport.x() + viewport.w(), viewport.y() + 6 + shown * 10, 0x66000000);
         for (int line = 0; line < shown; line++) {
-            gfx.drawCenteredString(font, hintLines.get(line), viewport.x() + viewport.w() / 2, viewport.y() + 4 + line * 10, hintColor);
+            gfx.centeredText(font, hintLines.get(line), viewport.x() + viewport.w() / 2, viewport.y() + 4 + line * 10, hintColor);
         }
         if (marquee) {
             int bx0 = (int) Math.min(pressX, marqueeX);
@@ -3920,7 +3922,7 @@ public class EffectStudioScreen extends Screen {
             int bx1 = (int) Math.max(pressX, marqueeX);
             int by1 = (int) Math.max(pressY, marqueeY);
             gfx.fill(bx0, by0, bx1, by1, 0x3340C0FF);
-            gfx.renderOutline(bx0, by0, bx1 - bx0, by1 - by0, 0xFF40C0FF);
+            gfx.outline(bx0, by0, bx1 - bx0, by1 - by0, 0xFF40C0FF);
         }
         if (!spots.isEmpty() && view != null) {
             var origin = model.layout().getCharGrid().getControllerPos();
@@ -3934,7 +3936,7 @@ public class EffectStudioScreen extends Screen {
                     double[] p = points.get(j);
                     double[] s = view.project(p[0] - origin.getX(), p[1] - origin.getY(), p[2] - origin.getZ());
                     if (s != null && viewport.contains((int) s[0], (int) s[1])) {
-                        gfx.drawString(font, String.valueOf(j + 1), insideX((int) s[0] + 5, String.valueOf(j + 1)), (int) s[1] - 10, SPOT_COLORS[i % SPOT_COLORS.length]);
+                        gfx.text(font, String.valueOf(j + 1), insideX((int) s[0] + 5, String.valueOf(j + 1)), (int) s[1] - 10, SPOT_COLORS[i % SPOT_COLORS.length]);
                     }
                 }
             }
@@ -3953,13 +3955,13 @@ public class EffectStudioScreen extends Screen {
                     double[] s = view.project(p[0] - origin.getX(), p[1] - origin.getY(), p[2] - origin.getZ());
                     if (s != null && viewport.contains((int) s[0], (int) s[1])) {
                         String name = points.size() > 1 ? pretty(stepped[0]) + " " + (j + 1) : pretty(stepped[0]);
-                        gfx.drawString(font, name, insideX((int) s[0] + 5, name), (int) s[1] - 10, color);
+                        gfx.text(font, name, insideX((int) s[0] + 5, name), (int) s[1] - 10, color);
                     }
                 }
             }
         }
         for (Object[] label : rowLabels) {
-            gfx.drawString(font, (String) label[2], (int) label[0], (int) label[1], (int) label[3]);
+            gfx.text(font, (String) label[2], (int) label[0], (int) label[1], (int) label[3]);
         }
         drawSeepSides(gfx, mouseX, mouseY);
         drawLibraryScroll(gfx);
@@ -3967,7 +3969,7 @@ public class EffectStudioScreen extends Screen {
             String text = presetLabel(placing);
             int tw = font.width(text);
             gfx.fill(mouseX + 8, mouseY + 6, mouseX + 14 + tw, mouseY + 19, 0xE0101010);
-            gfx.drawString(font, text, mouseX + 11, mouseY + 9, 0xFFFF55);
+            gfx.text(font, text, mouseX + 11, mouseY + 9, 0xFFFFFF55);
         }
         String tip = null;
         for (int[] dot : dots) {
@@ -3980,7 +3982,7 @@ public class EffectStudioScreen extends Screen {
             }
         }
         if (tip != null) {
-            gfx.renderTooltip(font, font.split(Component.translatable("gui.mm.effect_studio.health." + tip), 180), mouseX, mouseY);
+            gfx.setTooltipForNextFrame(font, font.split(Component.translatable("gui.mm.effect_studio.health." + tip), 180), mouseX, mouseY);
         }
         if (selectedId() != null && session.tab == 2 && !session.collapsed) {
             int x = width - PANEL - 6;
@@ -3996,14 +3998,14 @@ public class EffectStudioScreen extends Screen {
             if (!group.isEmpty()) {
                 label += "  " + Component.translatable("gui.mm.effect_studio.selected_more", group.size()).getString();
             }
-            gfx.drawString(font, label, coords.getX(), coords.getY() - 10, 0xFFFFFF);
-            coords.render(gfx, mouseX, mouseY, partialTick);
+            gfx.text(font, label, coords.getX(), coords.getY() - 10, 0xFFFFFFFF);
+            coords.extractRenderState(gfx, mouseX, mouseY, partialTick);
         }
         if (centreButton != null) {
-            centreButton.render(gfx, mouseX, mouseY, partialTick);
+            centreButton.extractRenderState(gfx, mouseX, mouseY, partialTick);
         }
         if (facesButton != null) {
-            facesButton.render(gfx, mouseX, mouseY, partialTick);
+            facesButton.extractRenderState(gfx, mouseX, mouseY, partialTick);
         }
         if (dropdown) {
             int px = width - PANEL - 6;
@@ -4016,10 +4018,10 @@ public class EffectStudioScreen extends Screen {
                 if (over || i == session.selected) {
                     gfx.fill(px + 1, ry, px + PANEL - 1, ry + 16, over ? 0xFF3A3A3A : 0xFF263040);
                 }
-                gfx.drawString(font, font.plainSubstrByWidth((i + 1) + ". " + label(session.effects.get(i)), PANEL - 8), px + 4, ry + 4, 0xFFFFFF);
+                gfx.text(font, font.plainSubstrByWidth((i + 1) + ". " + label(session.effects.get(i)), PANEL - 8), px + 4, ry + 4, 0xFFFFFFFF);
             }
             if (dropScroll + rows < session.effects.size()) {
-                gfx.drawCenteredString(font, "\u25BC", px + PANEL / 2, 40 + rows * 16 - 6, 0xFF808080);
+                gfx.centeredText(font, "\u25BC", px + PANEL / 2, 40 + rows * 16 - 6, 0xFF808080);
             }
         }
         if (menu != null) {
@@ -4032,7 +4034,7 @@ public class EffectStudioScreen extends Screen {
                 if (over) {
                     gfx.fill(menuX + 1, ey, menuX + menuW - 1, ey + 14, 0xFF3A3A3A);
                 }
-                gfx.drawString(font, menuLabel(entries[i], menu), menuX + 4, ey + 3, 0xFFFFFF);
+                gfx.text(font, menuLabel(entries[i], menu), menuX + 4, ey + 3, 0xFFFFFFFF);
             }
         }
     }
@@ -4089,7 +4091,7 @@ public class EffectStudioScreen extends Screen {
         return Math.max(viewport.x() + 2, Math.min(x, viewport.x() + viewport.w() - font.width(text) - 2));
     }
 
-    private void drawLibraryScroll(GuiGraphics gfx) {
+    private void drawLibraryScroll(GuiGraphicsExtractor gfx) {
         if (session.collapsed || libScrollMax <= 0) {
             return;
         }
@@ -4117,9 +4119,9 @@ public class EffectStudioScreen extends Screen {
         }
     }
 
-    private void drawSeepSides(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawSeepSides(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         sideHits.clear();
-        ResourceLocation id = selectedId();
+        Identifier id = selectedId();
         JsonObject seep = id == null || view == null || placing != null || adding != null || facePicking || pickingPort ? null : firstSeep(base(id));
         if (seep == null) {
             return;
@@ -4162,20 +4164,20 @@ public class EffectStudioScreen extends Screen {
                 String letter = sides[i].substring(0, 1).toUpperCase(java.util.Locale.ROOT);
                 int half = count > 1 ? 9 : 6;
                 gfx.fill(x - half, y - 6, x + half, y + 6, on ? 0xC0105010 : 0xC0101010);
-                gfx.drawCenteredString(font, count > 1 ? letter + count : letter, x, y - 4,
+                gfx.centeredText(font, count > 1 ? letter + count : letter, x, y - 4,
                         chosen == null ? 0xFFC0C0C0 : on ? 0xFF55FF55 : 0xFF808080);
                 sideHits.add(new Object[]{x, y, sides[i], j, half});
                 if (menu == null && Math.abs(mouseX - x) <= half && Math.abs(mouseY - y) <= 6) {
-                    gfx.renderTooltip(font, font.split(Component.translatable("gui.mm.effect_studio.seep.badge_tip", count), 180), mouseX, mouseY);
+                    gfx.setTooltipForNextFrame(font, font.split(Component.translatable("gui.mm.effect_studio.seep.badge_tip", count), 180), mouseX, mouseY);
                 }
             }
         }
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        pressX = mouseX;
-        pressY = mouseY;
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        pressX = event.x();
+        pressY = event.y();
         marqueeArmed = false;
         marquee = false;
         deleteArmed = confirmDelete;
@@ -4184,15 +4186,15 @@ public class EffectStudioScreen extends Screen {
             rebuildWidgets();
         }
         focusLater = null;
-        if (getFocused() instanceof EditBox box && !box.isMouseOver(mouseX, mouseY)) {
+        if (getFocused() instanceof EditBox box && !box.isMouseOver(event.x(), event.y())) {
             setFocused(null);
         }
         if (dropdown) {
             dropdown = false;
             swallowRelease = true;
             int px = width - PANEL - 6;
-            int r = (int) ((mouseY - 41) / 16);
-            if (button == 0 && mouseX >= px && mouseX < px + PANEL && mouseY >= 41 && r >= 0 && r < dropRows()) {
+            int r = (int) ((event.y() - 41) / 16);
+            if (event.button() == 0 && event.x() >= px && event.x() < px + PANEL && event.y() >= 41 && r >= 0 && r < dropRows()) {
                 session.selected = dropScroll + r;
                 adding = null;
                 linkFrom = -1;
@@ -4203,32 +4205,32 @@ public class EffectStudioScreen extends Screen {
             }
             return true;
         }
-        if (button == 0 && menu == null && overLibraryScroll(mouseX, mouseY)) {
+        if (event.button() == 0 && menu == null && overLibraryScroll(event.x(), event.y())) {
             libDrag = true;
             swallowRelease = true;
-            scrollLibraryTo(mouseY);
+            scrollLibraryTo(event.y());
             return true;
         }
-        if (menu == null && overOverlay(mouseX, mouseY)) {
-            boolean pressed = super.mouseClicked(mouseX, mouseY, button);
+        if (menu == null && overOverlay(event.x(), event.y())) {
+            boolean pressed = super.mouseClicked(event, doubleClick);
             if (getFocused() instanceof Button) {
                 setFocused(null);
             }
             return pressed;
         }
-        if ((button == 0 || button == 1) && menu == null && selectedId() != null && handleAt(mouseX, mouseY) == null) {
+        if ((event.button() == 0 || event.button() == 1) && menu == null && selectedId() != null && handleAt(event.x(), event.y()) == null) {
             Object[] best = null;
             double bestDistance = Double.MAX_VALUE;
             for (Object[] hit : sideHits) {
-                double dx = mouseX - (int) hit[0];
-                double dy = mouseY - (int) hit[1];
+                double dx = event.x() - (int) hit[0];
+                double dy = event.y() - (int) hit[1];
                 if (Math.abs(dx) <= (int) hit[4] && Math.abs(dy) <= 6 && dx * dx + dy * dy < bestDistance) {
                     bestDistance = dx * dx + dy * dy;
                     best = hit;
                 }
             }
             if (best != null) {
-                if (button == 0) {
+                if (event.button() == 0) {
                     toggleSeepFace(selectedId(), (String) best[2], (int) best[3]);
                 } else {
                     cycleSideStreams(selectedId(), (String) best[2], (int) best[3]);
@@ -4242,8 +4244,8 @@ public class EffectStudioScreen extends Screen {
             Handle target = menu;
             String[] entries = menuEntries(target);
             menu = null;
-            int index = (int) ((mouseY - menuY - 1) / 14);
-            if (button == 0 && mouseX >= menuX && mouseX < menuX + menuWidth(entries, target) && mouseY >= menuY && index >= 0 && index < entries.length) {
+            int index = (int) ((event.y() - menuY - 1) / 14);
+            if (event.button() == 0 && event.x() >= menuX && event.x() < menuX + menuWidth(entries, target) && event.y() >= menuY && index >= 0 && index < entries.length) {
                 if (entries[index].startsWith("layer:")) {
                     toggleSkip(Integer.parseInt(entries[index].substring(6)), target.index());
                     return true;
@@ -4273,15 +4275,15 @@ public class EffectStudioScreen extends Screen {
             }
             return true;
         }
-        if (button == 0 && view != null) {
-            double[] arrow = arrowAt(mouseX, mouseY);
-            Handle near = arrow == null ? null : handleAt(mouseX, mouseY);
+        if (event.button() == 0 && view != null) {
+            double[] arrow = arrowAt(event.x(), event.y());
+            Handle near = arrow == null ? null : handleAt(event.x(), event.y());
             if (arrow != null && near != null) {
                 var origin = model.layout().getCharGrid().getControllerPos();
                 double[] sa = view.project(arrow[4] - origin.getX(), arrow[5] - origin.getY(), arrow[6] - origin.getZ());
                 double[] sh = view.project(near.x() - origin.getX(), near.y() - origin.getY(), near.z() - origin.getZ());
-                if (sa != null && sh != null && (sh[0] - mouseX) * (sh[0] - mouseX) + (sh[1] - mouseY) * (sh[1] - mouseY)
-                        < (sa[0] - mouseX) * (sa[0] - mouseX) + (sa[1] - mouseY) * (sa[1] - mouseY)) {
+                if (sa != null && sh != null && (sh[0] - event.x()) * (sh[0] - event.x()) + (sh[1] - event.y()) * (sh[1] - event.y())
+                        < (sa[0] - event.x()) * (sa[0] - event.x()) + (sa[1] - event.y()) * (sa[1] - event.y())) {
                     arrow = null;
                 }
             }
@@ -4292,11 +4294,11 @@ public class EffectStudioScreen extends Screen {
                 return true;
             }
         }
-        if (button == 0 && view != null) {
-            Handle h = handleAt(mouseX, mouseY);
+        if (event.button() == 0 && view != null) {
+            Handle h = handleAt(event.x(), event.y());
             if (h != null) {
                 setFocused(null);
-                if (hasControlDown()) {
+                if (Minecraft.getInstance().hasControlDown()) {
                     toggleSelect(h);
                     rebuildWidgets();
                     swallowRelease = true;
@@ -4322,11 +4324,11 @@ public class EffectStudioScreen extends Screen {
                 return true;
             }
         }
-        marqueeArmed = button == 0 && view != null && viewport.contains((int) mouseX, (int) mouseY) && selectedId() != null && menu == null
+        marqueeArmed = event.button() == 0 && view != null && viewport.contains((int) event.x(), (int) event.y()) && selectedId() != null && menu == null
                 && placing == null && adding == null && pickingBlocks == null && !facePicking && !pickingPort && !handles().isEmpty();
         int startsBefore = placingStarts;
-        boolean handled = super.mouseClicked(mouseX, mouseY, button);
-        dragFromLibrary = button == 0 && !session.collapsed && mouseX < PANEL + 8 && placing != null && placingStarts != startsBefore;
+        boolean handled = super.mouseClicked(event, doubleClick);
+        dragFromLibrary = event.button() == 0 && !session.collapsed && event.x() < PANEL + 8 && placing != null && placingStarts != startsBefore;
         deleteArmed = null;
         if (focusLater != null) {
             setFocused(focusLater);
@@ -4370,34 +4372,34 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (libDrag && button == 0) {
-            scrollLibraryTo(mouseY);
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (libDrag && event.button() == 0) {
+            scrollLibraryTo(event.y());
             return true;
         }
-        if (arrowLayer >= 0 && button == 0) {
-            dragArrow(mouseX, mouseY);
+        if (arrowLayer >= 0 && event.button() == 0) {
+            dragArrow(event.x(), event.y());
             return true;
         }
-        if (dragging && button == 0) {
-            drag(mouseX, mouseY);
+        if (dragging && event.button() == 0) {
+            drag(event.x(), event.y());
             return true;
         }
-        if (marqueeArmed && button == 0) {
-            marqueeX = mouseX;
-            marqueeY = mouseY;
-            if (!marquee && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) >= 4) {
+        if (marqueeArmed && event.button() == 0) {
+            marqueeX = event.x();
+            marqueeY = event.y();
+            if (!marquee && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) >= 4) {
                 marquee = true;
             }
             if (marquee) {
                 return true;
             }
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         if (libDrag) {
             libDrag = false;
         }
@@ -4405,12 +4407,12 @@ public class EffectStudioScreen extends Screen {
             swallowRelease = false;
             return true;
         }
-        if (dragFromLibrary && button == 0) {
+        if (dragFromLibrary && event.button() == 0) {
             dragFromLibrary = false;
-            boolean moved = Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) >= 4;
+            boolean moved = Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) >= 4;
             if (moved && placing != null && view != null) {
-                ResourceLocation id = selectedId();
-                if (placing.startsWith(PART) && id != null && !session.collapsed && mouseX >= width - PANEL - 6) {
+                Identifier id = selectedId();
+                if (placing.startsWith(PART) && id != null && !session.collapsed && event.x() >= width - PANEL - 6) {
                     String name = placing.substring(PART.length());
                     placing = null;
                     held = null;
@@ -4418,8 +4420,8 @@ public class EffectStudioScreen extends Screen {
                     addPart(id, name);
                     return true;
                 }
-                if (viewport.contains((int) mouseX, (int) mouseY)) {
-                    BlockHitResult hit = view.pick(mouseX, mouseY);
+                if (viewport.contains((int) event.x(), (int) event.y())) {
+                    BlockHitResult hit = view.pick(event.x(), event.y());
                     if (hit != null) {
                         click(hit);
                     }
@@ -4427,13 +4429,13 @@ public class EffectStudioScreen extends Screen {
                 }
             }
         }
-        if (marquee && button == 0) {
+        if (marquee && event.button() == 0) {
             marquee = false;
             marqueeArmed = false;
-            selectBox(pressX, pressY, mouseX, mouseY, hasControlDown());
+            selectBox(pressX, pressY, event.x(), event.y(), Minecraft.getInstance().hasControlDown());
             return true;
         }
-        if (overOverlay(mouseX, mouseY)) {
+        if (overOverlay(event.x(), event.y())) {
             arrowLayer = -1;
             marqueeArmed = false;
             collapseTo = null;
@@ -4443,14 +4445,14 @@ public class EffectStudioScreen extends Screen {
                     rebuildWidgets();
                 }
             }
-            return super.mouseReleased(mouseX, mouseY, button);
+            return super.mouseReleased(event);
         }
-        if (arrowLayer >= 0 && button == 0) {
+        if (arrowLayer >= 0 && event.button() == 0) {
             arrowLayer = -1;
             return true;
         }
         marqueeArmed = false;
-        if (dragging && button == 0) {
+        if (dragging && event.button() == 0) {
             dragging = false;
             if (dragMoved) {
                 rebuildWidgets();
@@ -4461,27 +4463,27 @@ public class EffectStudioScreen extends Screen {
             collapseTo = null;
             return true;
         }
-        if (button == 1 && view != null && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) < 4) {
-            Handle h = handleAt(mouseX, mouseY);
+        if (event.button() == 1 && view != null && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) < 4) {
+            Handle h = handleAt(event.x(), event.y());
             if (h != null && menuEntries(h).length > 0) {
                 if (!isSelected(h.name(), h.index())) {
                     selectOnly(h.name(), h.index());
                 }
                 rebuildWidgets();
                 menu = h;
-                menuX = (int) mouseX;
-                menuY = (int) mouseY;
+                menuX = (int) event.x();
+                menuY = (int) event.y();
                 return true;
             }
         }
-        if (button == 0 && view != null && placing == null && adding == null && viewport.contains((int) mouseX, (int) mouseY)
-                && !facePicking && !pickingPort && !hasControlDown() && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) < 4 && handleName != null) {
+        if (event.button() == 0 && view != null && placing == null && adding == null && viewport.contains((int) event.x(), (int) event.y())
+                && !facePicking && !pickingPort && !Minecraft.getInstance().hasControlDown() && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) < 4 && handleName != null) {
             deselect();
             rebuildWidgets();
         }
-        if (button == 0 && view != null && viewport.contains((int) mouseX, (int) mouseY)
-                && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) < 4) {
-            BlockHitResult hit = view.pick(mouseX, mouseY);
+        if (event.button() == 0 && view != null && viewport.contains((int) event.x(), (int) event.y())
+                && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) < 4) {
+            BlockHitResult hit = view.pick(event.x(), event.y());
             if (placing != null) {
                 if (hit != null) {
                     click(hit);
@@ -4499,17 +4501,17 @@ public class EffectStudioScreen extends Screen {
                     choosePort(hit);
                 }
             } else if (adding != null) {
-                Handle target = linking() ? handleAt(mouseX, mouseY, adding) : null;
+                Handle target = linking() ? handleAt(event.x(), event.y(), adding) : null;
                 if (target != null) {
                     connect(target);
                 } else if (hit != null) {
                     addPoint(hit);
                 }
-            } else if (!hasControlDown()) {
-                selectAt(mouseX, mouseY, hit);
+            } else if (!Minecraft.getInstance().hasControlDown()) {
+                selectAt(event.x(), event.y(), hit);
             }
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
@@ -4519,9 +4521,9 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         boolean typing = getFocused() instanceof EditBox;
-        if (typing && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+        if (typing && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
             if (getFocused() == coords) {
                 applyCoords();
             } else if (getFocused() == presetNameBox) {
@@ -4533,7 +4535,7 @@ public class EffectStudioScreen extends Screen {
             }
             return true;
         }
-        if (typing && keyCode == 256) {
+        if (typing && event.key() == 256) {
             setFocused(null);
             if (saving || renaming != null) {
                 saving = false;
@@ -4543,56 +4545,56 @@ public class EffectStudioScreen extends Screen {
             }
             return true;
         }
-        if (dropdown && keyCode == 256) {
+        if (dropdown && event.key() == 256) {
             dropdown = false;
             return true;
         }
-        if (menu != null && keyCode == 256) {
+        if (menu != null && event.key() == 256) {
             menu = null;
             return true;
         }
-        if (!typing && hasControlDown() && keyCode == GLFW.GLFW_KEY_Z) {
-            if (hasShiftDown()) {
+        if (!typing && Minecraft.getInstance().hasControlDown() && event.key() == GLFW.GLFW_KEY_Z) {
+            if (Minecraft.getInstance().hasShiftDown()) {
                 redo();
             } else {
                 undo();
             }
             return true;
         }
-        if (!typing && hasControlDown() && keyCode == GLFW.GLFW_KEY_Y) {
+        if (!typing && Minecraft.getInstance().hasControlDown() && event.key() == GLFW.GLFW_KEY_Y) {
             redo();
             return true;
         }
-        if (!typing && !facePicking && !pickingPort && (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) && handle() != null) {
+        if (!typing && !facePicking && !pickingPort && (event.key() == GLFW.GLFW_KEY_DELETE || event.key() == GLFW.GLFW_KEY_BACKSPACE) && handle() != null) {
             deleteSelected();
             return true;
         }
         if (typing) {
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
-        if (keyCode == GLFW.GLFW_KEY_TAB) {
+        if (event.key() == GLFW.GLFW_KEY_TAB) {
             togglePanels();
             return true;
         }
-        if (pickingPort && keyCode == 256) {
+        if (pickingPort && event.key() == 256) {
             pickingPort = false;
             rebuildWidgets();
             return true;
         }
-        if (facePicking && keyCode == 256) {
+        if (facePicking && event.key() == 256) {
             cancelFaces();
             return true;
         }
-        if (facePicking && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+        if (facePicking && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
             applyFaces();
             return true;
         }
-        if ((keyCode == 256 || keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && pickingBlocks != null) {
+        if ((event.key() == 256 || event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) && pickingBlocks != null) {
             pickingBlocks = null;
             rebuildWidgets();
             return true;
         }
-        if (keyCode == 256 && (placing != null || adding != null)) {
+        if (event.key() == 256 && (placing != null || adding != null)) {
             placing = null;
             adding = null;
             linkFrom = -1;
@@ -4600,7 +4602,7 @@ public class EffectStudioScreen extends Screen {
             steps.clear();
             return true;
         }
-        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && (held != null || adding != null)) {
+        if ((event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) && (held != null || adding != null)) {
             adding = null;
             if (held != null) {
                 held = null;
@@ -4610,11 +4612,11 @@ public class EffectStudioScreen extends Screen {
             }
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_W || keyCode == GLFW.GLFW_KEY_A || keyCode == GLFW.GLFW_KEY_S
-                || keyCode == GLFW.GLFW_KEY_D || keyCode == GLFW.GLFW_KEY_SPACE) {
+        if (event.key() == GLFW.GLFW_KEY_W || event.key() == GLFW.GLFW_KEY_A || event.key() == GLFW.GLFW_KEY_S
+                || event.key() == GLFW.GLFW_KEY_D || event.key() == GLFW.GLFW_KEY_SPACE) {
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
@@ -4625,10 +4627,10 @@ public class EffectStudioScreen extends Screen {
     private final class TurnSlider extends AbstractSliderButton {
         private final String key;
         private final int max;
-        private final ResourceLocation id;
+        private final Identifier id;
         private int last;
 
-        TurnSlider(int x, int y, int width, String key, int max, ResourceLocation id, JsonObject layer) {
+        TurnSlider(int x, int y, int width, String key, int max, Identifier id, JsonObject layer) {
             super(x, y, width, 18, Component.empty(), 0);
             this.key = key;
             this.max = max;
@@ -4653,17 +4655,17 @@ public class EffectStudioScreen extends Screen {
         }
 
         @Override
-        public void onClick(double mouseX, double mouseY) {
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
             remember();
-            super.onClick(mouseX, mouseY);
+            super.onClick(event, doubleClick);
         }
 
         @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT) {
+        public boolean keyPressed(KeyEvent event) {
+            if (event.key() == GLFW.GLFW_KEY_LEFT || event.key() == GLFW.GLFW_KEY_RIGHT) {
                 remember();
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
 
         @Override
@@ -4678,11 +4680,11 @@ public class EffectStudioScreen extends Screen {
 
     private final class Slider extends AbstractSliderButton {
         private final String name;
-        private final ResourceLocation id;
+        private final Identifier id;
         private final double[] values;
         private final int index;
 
-        Slider(int x, int y, String name, ResourceLocation id, double[] values, int index) {
+        Slider(int x, int y, String name, Identifier id, double[] values, int index) {
             super(x, y, PANEL, 20, Component.empty(), values[index]);
             this.name = name;
             this.id = id;
@@ -4698,17 +4700,17 @@ public class EffectStudioScreen extends Screen {
         }
 
         @Override
-        public void onClick(double mouseX, double mouseY) {
+        public void onClick(MouseButtonEvent event, boolean doubleClick) {
             remember();
-            super.onClick(mouseX, mouseY);
+            super.onClick(event, doubleClick);
         }
 
         @Override
-        public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-            if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT) {
+        public boolean keyPressed(KeyEvent event) {
+            if (event.key() == GLFW.GLFW_KEY_LEFT || event.key() == GLFW.GLFW_KEY_RIGHT) {
                 remember();
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return super.keyPressed(event);
         }
 
         @Override

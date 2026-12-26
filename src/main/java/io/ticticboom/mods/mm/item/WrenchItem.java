@@ -1,5 +1,8 @@
 package io.ticticboom.mods.mm.item;
 
+import java.util.function.Consumer;
+import net.minecraft.world.item.component.TooltipDisplay;
+import io.ticticboom.mods.mm.util.BlockUtils;
 import io.ticticboom.mods.mm.port.common.AbstractPortBlockEntity;
 import io.ticticboom.mods.mm.port.common.autoio.PortAutoIO;
 import io.ticticboom.mods.mm.port.common.autoio.PortSides;
@@ -25,7 +28,7 @@ public class WrenchItem extends Item {
     private static final Direction[] SUMMARY_COMPASS = {Direction.UP, Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST};
 
     public WrenchItem() {
-        super(new Item.Properties().stacksTo(1));
+        super(BlockUtils.itemProperties("wrench").stacksTo(1));
     }
 
     @Override
@@ -38,7 +41,7 @@ public class WrenchItem extends Item {
         if (!level.isClientSide()) {
             configurePort(player, context, port);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     private static void configurePort(Player player, UseOnContext context, AbstractPortBlockEntity port) {
@@ -47,18 +50,18 @@ public class WrenchItem extends Item {
         }
         PortAutoIO autoIO = port.getAutoIO();
         if (autoIO == null) {
-            player.displayClientMessage(Component.translatable("message.mm.wrench.no_autoio").withStyle(ChatFormatting.RED), true);
+            player.sendOverlayMessage(Component.translatable("message.mm.wrench.no_autoio").withStyle(ChatFormatting.RED));
             return;
         }
         if (player.isShiftKeyDown()) {
-            player.displayClientMessage(summary(autoIO, port.getMachineFront()), true);
+            player.sendOverlayMessage(summary(autoIO, port.getMachineFront()));
             return;
         }
         Direction side = context.getClickedFace();
         autoIO.toggleSide(side);
         port.setChanged();
-        player.displayClientMessage(Component.translatable(PortSides.nameKey(side, port.getMachineFront()))
-                .append(": ").append(stateName(autoIO, side)), true);
+        player.sendOverlayMessage(Component.translatable(PortSides.nameKey(side, port.getMachineFront()))
+                .append(": ").append(stateName(autoIO, side)));
     }
 
     private static Component summary(PortAutoIO autoIO, @Nullable Direction front) {
@@ -84,8 +87,8 @@ public class WrenchItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.mm.wrench.usage.1").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.mm.wrench.usage.2").withStyle(ChatFormatting.GRAY));
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+        tooltip.accept(Component.translatable("tooltip.mm.wrench.usage.1").withStyle(ChatFormatting.GRAY));
+        tooltip.accept(Component.translatable("tooltip.mm.wrench.usage.2").withStyle(ChatFormatting.GRAY));
     }
 }

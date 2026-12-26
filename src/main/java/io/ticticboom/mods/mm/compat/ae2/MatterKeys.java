@@ -5,7 +5,6 @@ import appeng.api.stacks.AEKey;
 import com.buuz135.replication.api.IMatterType;
 import net.minecraft.world.item.Item;
 import net.unfamily.repae2bridge.item.ModItems;
-import net.unfamily.repae2bridge.item.UniversalMatterItem;
 import net.unfamily.repae2bridge.util.MatterTypeUtil;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,8 +15,8 @@ public class MatterKeys {
         if (item != null) {
             return AEItemKey.of(item);
         }
-        var stack = UniversalMatterItem.createMatterStack(type, 1);
-        return stack.isEmpty() ? null : AEItemKey.of(stack);
+        var display = MatterTypeUtil.getDisplayItemForMatterType(type);
+        return display == null || !MatterTypeUtil.isMatterItem(display) ? null : AEItemKey.of(display);
     }
 
     public static @Nullable IMatterType typeOf(AEKey key) {

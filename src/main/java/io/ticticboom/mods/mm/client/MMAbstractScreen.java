@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.client;
 
+import net.minecraft.client.input.MouseButtonEvent;
 import com.google.common.collect.Queues;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -35,11 +36,11 @@ public abstract class MMAbstractScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double pMouseX, double pMouseY, int pButton) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         for(GuiEventListener guieventlistener : this.children()) {
-            if (guieventlistener.mouseClicked(pMouseX, pMouseY, pButton)) {
+            if (guieventlistener.mouseClicked(event, doubleClick)) {
                 this.setFocused(guieventlistener);
-                if (pButton == 0) {
+                if (event.button() == 0) {
                     this.setDragging(true);
                 }
             }
@@ -49,10 +50,10 @@ public abstract class MMAbstractScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(double pMouseX, double pMouseY, int pButton) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         this.setDragging(false);
         for (GuiEventListener child : children()) {
-            child.mouseReleased(pMouseX, pMouseY, pButton);
+            child.mouseReleased(event);
         }
         return true;
     }

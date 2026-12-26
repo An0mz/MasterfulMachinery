@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.compat.mixin;
 
+import org.spongepowered.asm.mixin.Shadow;
 import com.buuz135.replication.client.gui.addons.MatterPatternButton;
 import io.ticticboom.mods.mm.port.replication.link.ReplicationLinkRecipes;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,11 +15,14 @@ public abstract class MatterPatternButtonMixin {
 
     private static final int LINK_AMOUNT = 9999;
 
+    @Shadow
+    private int cachedAmount;
+
     @Inject(method = "recalculateAmount", at = @At("TAIL"))
     private void mm$allowLinkRequests(String network, CallbackInfo ci) {
         var button = (MatterPatternButton) (Object) this;
         if (ReplicationLinkRecipes.isCraftable(button.pattern().getStack())) {
-            button.setCachedAmount(Math.max(button.cachedAmount(), LINK_AMOUNT));
+            cachedAmount = Math.max(cachedAmount, LINK_AMOUNT);
         }
     }
 }

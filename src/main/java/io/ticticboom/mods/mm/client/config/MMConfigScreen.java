@@ -1,5 +1,7 @@
 package io.ticticboom.mods.mm.client.config;
 
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import io.ticticboom.mods.mm.client.util.TextRenderUtil;
 import io.ticticboom.mods.mm.config.MMConfigOptions;
 import io.ticticboom.mods.mm.config.WorkingEffectsConfig;
@@ -7,14 +9,14 @@ import io.ticticboom.mods.mm.controller.IControllerPart;
 import io.ticticboom.mods.mm.controller.MMControllerRegistry;
 import io.ticticboom.mods.mm.net.packet.MMConfigEditPkt;
 import io.ticticboom.mods.mm.net.packet.MMConfigRequestPkt;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -26,7 +28,7 @@ import java.util.Map;
 
 public final class MMConfigScreen extends Screen {
     private enum Page { SERVER, CLIENT, EFFECTS }
-    private record EffectRow(ResourceLocation id, String name, @Nullable String field) {}
+    private record EffectRow(Identifier id, String name, @Nullable String field) {}
     private static final int ROW = 17;
     private static final int BG = 0xFF202126;
     private static final int PANEL = 0xFF303139;
@@ -40,7 +42,7 @@ public final class MMConfigScreen extends Screen {
     @Nullable private Map<String, String> serverValues;
     @Nullable private MMConfigOptions.Option editing;
     @Nullable private EffectRow editingEffect;
-    @Nullable private ResourceLocation expandedController;
+    @Nullable private Identifier expandedController;
     @Nullable private EditBox editor;
     @Nullable private Component error;
     private int scroll;
@@ -60,7 +62,7 @@ public final class MMConfigScreen extends Screen {
     }
 
     private boolean canEditServer() {
-        return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
+        return minecraft != null && minecraft.player != null && minecraft.player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER);
     }
 
     @Override
@@ -70,7 +72,7 @@ public final class MMConfigScreen extends Screen {
         x = (width - panelWidth) / 2;
         y = (height - panelHeight) / 2;
         page = canEditServer() ? Page.SERVER : Page.CLIENT;
-        if (canEditServer()) PacketDistributor.sendToServer(new MMConfigRequestPkt());
+        if (canEditServer()) ClientPacketDistributor.sendToServer(new MMConfigRequestPkt());
     }
 
     private List<MMConfigOptions.Option> options() {
@@ -78,15 +80,15 @@ public final class MMConfigScreen extends Screen {
     }
 
     private List<EffectRow> effectRows() {
-        Map<ResourceLocation, String> controllers = new LinkedHashMap<>();
+        Map<Identifier, String> controllers = new LinkedHashMap<>();
         for (var holder : MMControllerRegistry.CONTROLLERS) {
             var block = holder.getBlock().get();
             if (block instanceof IControllerPart) {
-                ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block);
+                Identifier id = BuiltInRegistries.BLOCK.getKey(block);
                 if (id != null) controllers.put(id, block.getName().getString());
             }
         }
-        for (ResourceLocation id : WorkingEffectsConfig.snapshot().keySet())
+        for (Identifier id : WorkingEffectsConfig.snapshot().keySet())
             controllers.putIfAbsent(id, id.toString());
         var sorted = new ArrayList<>(controllers.entrySet());
         sorted.sort(Comparator.comparing(entry -> entry.getValue().toLowerCase(java.util.Locale.ROOT)));
@@ -111,16 +113,16 @@ public final class MMConfigScreen extends Screen {
     private int valueX() { return x + panelWidth - 136; }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        super.render(gfx, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(gfx, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(gfx, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(gfx, mouseX, mouseY, partialTick);
         gfx.fill(x - 2, y - 2, x + panelWidth + 2, y + panelHeight + 2, 0xFFC6C6C6);
         gfx.fill(x, y, x + panelWidth, y + panelHeight, BG);
-        gfx.drawString(font, title, x + 9, y + 8, TEXT, false);
+        gfx.text(font, title, x + 9, y + 8, TEXT, false);
         button(gfx, x + 8, y + 25, 90, 16, Component.translatable("config.mm.server"),
                 page == Page.SERVER, canEditServer(), mouseX, mouseY);
         button(gfx, x + 102, y + 25, 90, 16, Component.translatable("config.mm.client"),
@@ -132,7 +134,7 @@ public final class MMConfigScreen extends Screen {
 
         gfx.fill(x + 6, rowsTop() - 2, x + panelWidth - 6, rowsBottom() + 2, PANEL);
         if (page == Page.SERVER && serverValues == null) {
-            gfx.drawString(font, Component.translatable("config.mm.loading"), x + 12, rowsTop() + 8, MUTED, false);
+            gfx.text(font, Component.translatable("config.mm.loading"), x + 12, rowsTop() + 8, MUTED, false);
         } else if (page == Page.EFFECTS) renderEffects(gfx, mouseX, mouseY);
         else renderOptions(gfx, mouseX, mouseY);
         Component footer = error != null ? error : footerText(mouseX, mouseY);
@@ -140,7 +142,7 @@ public final class MMConfigScreen extends Screen {
                 error != null ? ERROR : MUTED);
     }
 
-    private void renderOptions(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void renderOptions(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         List<MMConfigOptions.Option> options = options();
         gfx.enableScissor(x + 7, rowsTop(), x + panelWidth - 7, rowsBottom());
         for (int i = 0; i < options.size(); i++) {
@@ -162,7 +164,7 @@ public final class MMConfigScreen extends Screen {
         drawScrollbar(gfx, options.size());
     }
 
-    private void renderEffects(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void renderEffects(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         List<EffectRow> rows = effectRows();
         gfx.enableScissor(x + 7, rowsTop(), x + panelWidth - 7, rowsBottom());
         for (int i = 0; i < rows.size(); i++) {
@@ -200,7 +202,7 @@ public final class MMConfigScreen extends Screen {
         };
     }
 
-    private void drawScrollbar(GuiGraphics gfx, int count) {
+    private void drawScrollbar(GuiGraphicsExtractor gfx, int count) {
         if (maxScroll() <= 0 || count == 0) return;
         int track = rowsBottom() - rowsTop();
         int thumb = Math.max(10, track * track / (count * ROW));
@@ -223,7 +225,7 @@ public final class MMConfigScreen extends Screen {
         return Component.literal(hovered.key() + range);
     }
 
-    private void button(GuiGraphics gfx, int bx, int by, int bw, int bh, Component label,
+    private void button(GuiGraphicsExtractor gfx, int bx, int by, int bw, int bh, Component label,
                         boolean active, boolean enabled, int mouseX, int mouseY) {
         boolean hovered = mouseX >= bx && mouseX < bx + bw && mouseY >= by && mouseY < by + bh;
         gfx.fill(bx, by, bx + bw, by + bh, active ? ACTIVE : hovered && enabled ? 0xFF5A5F69 : 0xFF444750);
@@ -248,28 +250,28 @@ public final class MMConfigScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0) return super.mouseClicked(mouseX, mouseY, button);
-        if (editor != null && editor.isMouseOver(mouseX, mouseY)) return super.mouseClicked(mouseX, mouseY, button);
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() != 0) return super.mouseClicked(event, doubleClick);
+        if (editor != null && editor.isMouseOver(event.x(), event.y())) return super.mouseClicked(event, doubleClick);
         if (!commitEditor()) return true;
-        if (mouseY >= y + 7 && mouseY < y + 23 && mouseX >= x + panelWidth - 62 && mouseX < x + panelWidth - 8) {
+        if (event.y() >= y + 7 && event.y() < y + 23 && event.x() >= x + panelWidth - 62 && event.x() < x + panelWidth - 8) {
             onClose();
             return true;
         }
-        if (mouseY >= y + 25 && mouseY < y + 41) {
-            if (mouseX >= x + 8 && mouseX < x + 98 && canEditServer()) {
+        if (event.y() >= y + 25 && event.y() < y + 41) {
+            if (event.x() >= x + 8 && event.x() < x + 98 && canEditServer()) {
                 page = Page.SERVER;
                 scroll = 0;
                 error = null;
                 return true;
             }
-            if (mouseX >= x + 102 && mouseX < x + 192) {
+            if (event.x() >= x + 102 && event.x() < x + 192) {
                 page = Page.CLIENT;
                 scroll = 0;
                 error = null;
                 return true;
             }
-            if (mouseX >= x + 196 && mouseX < x + 286) {
+            if (event.x() >= x + 196 && event.x() < x + 286) {
                 page = Page.EFFECTS;
                 scroll = 0;
                 error = null;
@@ -277,14 +279,14 @@ public final class MMConfigScreen extends Screen {
             }
         }
         if (page == Page.EFFECTS) {
-            EffectRow row = effectRowAt(mouseX, mouseY);
+            EffectRow row = effectRowAt(event.x(), event.y());
             if (row == null) return true;
             if (row.field() == null) {
                 expandedController = row.id().equals(expandedController) ? null : row.id();
                 scroll = Mth.clamp(scroll, 0, maxScroll());
                 return true;
             }
-            if (mouseX < valueX()) return true;
+            if (event.x() < valueX()) return true;
             editingEffect = row;
             int index = effectRows().indexOf(row);
             int rowY = rowsTop() + index * ROW - scroll;
@@ -296,8 +298,8 @@ public final class MMConfigScreen extends Screen {
             editor.setFocused(true);
             return true;
         }
-        MMConfigOptions.Option option = optionAt(mouseX, mouseY);
-        if (option == null || mouseX < valueX() || page == Page.SERVER && serverValues == null) return true;
+        MMConfigOptions.Option option = optionAt(event.x(), event.y());
+        if (option == null || event.x() < valueX() || page == Page.SERVER && serverValues == null) return true;
         if (option.kind() == MMConfigOptions.Kind.BOOLEAN) {
             String current = page == Page.SERVER ? serverValues.get(option.key()) : option.current();
             update(option, String.valueOf(!Boolean.parseBoolean(current)));
@@ -355,7 +357,7 @@ public final class MMConfigScreen extends Screen {
         if (option.scope() == MMConfigOptions.Scope.CLIENT) {
             if (!option.set(value)) error = Component.translatable("config.mm.invalid", option.label());
         } else if (canEditServer()) {
-            PacketDistributor.sendToServer(new MMConfigEditPkt(option.key(), value));
+            ClientPacketDistributor.sendToServer(new MMConfigEditPkt(option.key(), value));
         }
     }
 
@@ -369,15 +371,15 @@ public final class MMConfigScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (editor != null) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) return commitEditor();
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) return commitEditor();
+            if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
                 cancelEditor();
                 return true;
             }
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override

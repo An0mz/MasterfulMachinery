@@ -1,8 +1,7 @@
 {
     "pack": {
-        "description": "MM Test Resources",
-        "pack_format": 9,
-        "forge:resource_pack_format": 8,
-        "forge:data_pack_format": 9
+        "description": "Masterful Machinery resources",
+        "min_format": 84,
+        "max_format": 101
     }
 }

@@ -18,7 +18,7 @@ import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.recipe.IFocusGroup;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,10 +26,10 @@ public class AstralStarlightPortIngredient implements IPortIngredient {
 
     @Getter
     @Nullable
-    private final ResourceLocation constellation;
+    private final Identifier constellation;
     private final AmountRange starlight;
 
-    public AstralStarlightPortIngredient(@Nullable ResourceLocation constellation, AmountRange starlight) {
+    public AstralStarlightPortIngredient(@Nullable Identifier constellation, AmountRange starlight) {
         this.constellation = constellation;
         this.starlight = starlight;
     }

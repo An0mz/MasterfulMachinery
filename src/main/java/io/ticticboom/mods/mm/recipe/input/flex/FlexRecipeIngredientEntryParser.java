@@ -7,7 +7,7 @@ import io.ticticboom.mods.mm.port.item.BaseItemPortIngredient;
 import io.ticticboom.mods.mm.recipe.input.IRecipeIngredientEntry;
 import io.ticticboom.mods.mm.recipe.input.IRecipeIngredientEntryParser;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 
@@ -44,12 +44,12 @@ public class FlexRecipeIngredientEntryParser implements IRecipeIngredientEntryPa
             String namespace = value.substring(0, value.length() - 2);
             return stack -> BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace().equals(namespace);
         }
-        ResourceLocation id = parseId(value, text);
+        Identifier id = parseId(value, text);
         return stack -> id.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
-    private static ResourceLocation parseId(String value, String text) {
-        ResourceLocation id = ResourceLocation.tryParse(value);
+    private static Identifier parseId(String value, String text) {
+        Identifier id = Identifier.tryParse(value);
         if (id == null) {
             throw new RuntimeException("Flex input 'exclude' entry '" + text + "' should be an item id, a #tag or modid:*");
         }

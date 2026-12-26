@@ -19,7 +19,7 @@ import mezz.jei.api.helpers.IJeiHelpers;
 import mezz.jei.api.recipe.IFocusGroup;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
 public class ThaumaturgeEssentiaPortIngredient implements IPortIngredient {
@@ -27,7 +27,7 @@ public class ThaumaturgeEssentiaPortIngredient implements IPortIngredient {
     private final ResourceKey<IAspect> aspect;
     private final AmountRange essentia;
 
-    public ThaumaturgeEssentiaPortIngredient(ResourceLocation aspect, AmountRange essentia) {
+    public ThaumaturgeEssentiaPortIngredient(Identifier aspect, AmountRange essentia) {
         this.aspect = EssentiaAspects.key(aspect);
         this.essentia = essentia;
     }
@@ -104,7 +104,7 @@ public class ThaumaturgeEssentiaPortIngredient implements IPortIngredient {
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, RecipeModel model, IFocusGroup focus, IJeiHelpers helpers, SlotGrid grid, IRecipeSlotBuilder recipeSlot) {
-        recipeSlot.addIngredient(MMJeiIngredients.THAUMATURGE_ESSENTIA, new EssentiaStack(aspect.location(), essentia.min(), essentia.max()));
+        recipeSlot.addIngredient(MMJeiIngredients.THAUMATURGE_ESSENTIA, new EssentiaStack(aspect.identifier(), essentia.min(), essentia.max()));
     }
 
     @Override
@@ -115,7 +115,7 @@ public class ThaumaturgeEssentiaPortIngredient implements IPortIngredient {
     @Override
     public JsonObject debugInput(Level level, RecipeStorages storages, JsonObject json) {
         json.addProperty("ingredientType", Ref.Ports.THAUMATURGE_ESSENTIA.toString());
-        json.addProperty("aspect", aspect.location().toString());
+        json.addProperty("aspect", aspect.identifier().toString());
         essentia.addToDebug(json, "amountToExtract", null);
         var searched = new JsonArray();
         for (var input : storages.getInputStorages(ThaumaturgeEssentiaPortStorage.class)) {
@@ -129,7 +129,7 @@ public class ThaumaturgeEssentiaPortIngredient implements IPortIngredient {
     @Override
     public JsonObject debugOutput(Level level, RecipeStorages storages, JsonObject json) {
         json.addProperty("ingredientType", Ref.Ports.THAUMATURGE_ESSENTIA.toString());
-        json.addProperty("aspect", aspect.location().toString());
+        json.addProperty("aspect", aspect.identifier().toString());
         essentia.addToDebug(json, "amountToInsert", null);
         var searched = new JsonArray();
         for (var output : storages.getOutputStoragesByPriority(ThaumaturgeEssentiaPortStorage.class)) {

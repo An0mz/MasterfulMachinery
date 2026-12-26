@@ -1,9 +1,10 @@
 package io.ticticboom.mods.mm.controller.machine.register;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
 import net.minecraft.util.RandomSource;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.SimpleParticleType;
 import io.ticticboom.mods.mm.config.WorkingEffectsConfig;
@@ -15,7 +16,6 @@ import io.ticticboom.mods.mm.controller.IControllerBlock;
 import io.ticticboom.mods.mm.controller.IControllerPart;
 import io.ticticboom.mods.mm.datagen.provider.MMBlockstateProvider;
 import io.ticticboom.mods.mm.model.ControllerModel;
-import io.ticticboom.mods.mm.port.kinetic.register.CreateKineticGenPortBlockEntity;
 import io.ticticboom.mods.mm.setup.RegistryGroupHolder;
 import io.ticticboom.mods.mm.util.BlockUtils;
 import io.ticticboom.mods.mm.util.WorldUtil;
@@ -41,10 +41,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 import java.util.EnumMap;
 import java.util.Objects;
-import net.neoforged.neoforge.client.model.generators.ConfiguredModel;
-import net.neoforged.neoforge.client.model.generators.ModelFile;
 
-public class MachineControllerBlock extends HorizontalDirectionalBlock implements IControllerPart, IControllerBlock {
+public class MachineControllerBlock extends HorizontalDirectionalBlock implements IControllerPart, IControllerBlock, RemovalAwareBlock {
 
     /**
      * HorizontalDirectionalBlock declares codec() abstract in 1.20.5+. MM controller blocks are
@@ -59,7 +57,7 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
     private final RegistryGroupHolder groupHolder;
 
     public MachineControllerBlock(ControllerModel model, RegistryGroupHolder groupHolder) {
-        super(BlockUtils.createBlockProperties());
+        super(BlockUtils.createBlockProperties(model.id()));
         this.model = model;
         this.groupHolder = groupHolder;
         registerDefaultState(this.getStateDefinition().any()
@@ -75,7 +73,7 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
     @Override
     public void generateModel(MMBlockstateProvider provider) {
         var id = groupHolder.getBlock().getId();
-        var models = new EnumMap<ControllerState, ModelFile>(ControllerState.class);
+        var models = new EnumMap<ControllerState, Identifier>(ControllerState.class);
         var base = Objects.requireNonNullElse(model.baseTexture(), Ref.Textures.BASE_BLOCK);
         for (ControllerState state : ControllerState.values()) {
             var name = state.getSerializedName();
@@ -91,11 +89,8 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
                         Ref.Textures.controllerScreen(name)));
             }
         }
-        provider.getVariantBuilder(groupHolder.getBlock().get())
-                .forAllStates(state -> ConfiguredModel.builder()
-                        .modelFile(models.get(state.getValue(ControllerState.PROPERTY)))
-                        .rotationY((int) state.getValue(FACING).toYRot())
-                        .build());
+        provider.stateModels(this, state -> new MMBlockstateProvider.Placement(
+                models.get(state.getValue(ControllerState.PROPERTY)), (int) state.getValue(FACING).toYRot()));
     }
 
     @Override
@@ -116,7 +111,7 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
                 && level.getBlockEntity(pos) instanceof MachineControllerBlockEntity controller) {
             serverPlayer.openMenu(controller, buf -> MachineControllerMenu.writeOpenData(buf, controller));
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Nullable
@@ -139,7 +134,7 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction side) {
         return level.getBlockEntity(pos) instanceof MachineControllerBlockEntity be ? be.getComparatorSignal() : 0;
     }
 
@@ -176,8 +171,8 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
         workingEffectsGeneration = generation;
         var blockId = groupHolder.getBlock().getId();
         var entry = WorkingEffectsConfig.get(blockId);
-        ResourceLocation soundId = entry != null && entry.sound() != null ? idOrNull(entry.sound()) : model.workingSound();
-        ResourceLocation particleId = entry != null && entry.particle() != null ? idOrNull(entry.particle()) : model.workingParticle();
+        Identifier soundId = entry != null && entry.sound() != null ? idOrNull(entry.sound()) : model.workingSound();
+        Identifier particleId = entry != null && entry.particle() != null ? idOrNull(entry.particle()) : model.workingParticle();
         workingSoundInterval = entry != null && entry.interval() != null ? entry.interval() : model.workingSoundInterval();
 
         workingSound = null;
@@ -201,8 +196,8 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
     }
 
     @Nullable
-    private static ResourceLocation idOrNull(String id) {
-        return id.isBlank() ? null : ResourceLocation.tryParse(id);
+    private static Identifier idOrNull(String id) {
+        return id.isBlank() ? null : Identifier.tryParse(id);
     }
 
     public boolean usesTintedScreen() {
@@ -210,16 +205,10 @@ public class MachineControllerBlock extends HorizontalDirectionalBlock implement
     }
 
     @Override
-    public void onRemove(BlockState oldState, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (oldState.getBlock() != newState.getBlock()) {
-            if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
-                var be = WorldUtil.getBlockEntity(pos, serverLevel);
-                if (be instanceof MachineControllerBlockEntity mbe) {
-                    mbe.invalidateProgress();
-                }
-            }
-
-            super.onRemove(oldState, level, pos, newState, isMoving);
+    public void beforeRemoved(BlockState oldState, ServerLevel level, BlockPos pos) {
+        var be = WorldUtil.getBlockEntity(pos, level);
+        if (be instanceof MachineControllerBlockEntity mbe) {
+            mbe.invalidateProgress();
         }
     }
 

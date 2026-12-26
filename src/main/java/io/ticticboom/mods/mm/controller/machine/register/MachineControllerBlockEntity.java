@@ -1,5 +1,10 @@
 package io.ticticboom.mods.mm.controller.machine.register;
 
+import net.minecraft.core.component.DataComponentGetter;
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
+import io.ticticboom.mods.mm.util.TagIO;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import java.util.TreeMap;
 import io.ticticboom.mods.mm.builder.TierPrefs;
 import io.ticticboom.mods.mm.builder.PortTiers;
@@ -58,7 +63,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -116,12 +121,12 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         }
     }
 
-    private record Candidate(RecipeModel recipe, @Nullable ResourceLocation inputKey, RecipeStateModel state, long lastUse) {
+    private record Candidate(RecipeModel recipe, @Nullable Identifier inputKey, RecipeStateModel state, long lastUse) {
     }
 
     private final ControllerModel model;
     private final RegistryGroupHolder groupHolder;
-    private final ResourceLocation controllerId;
+    private final Identifier controllerId;
     private final int validationOffset;
 
     @Getter
@@ -135,7 +140,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     private long lastTick = Long.MIN_VALUE;
 
     private final List<ActiveRun> activeRecipes = new ArrayList<>();
-    private final Object2IntOpenHashMap<ResourceLocation> runCounts = new Object2IntOpenHashMap<>();
+    private final Object2IntOpenHashMap<Identifier> runCounts = new Object2IntOpenHashMap<>();
     private int syncedRunCount = 0;
     private double tickSpeedMultiplier = 1;
     @Getter
@@ -144,41 +149,41 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     private List<EntityPortStorage> speedStorages = List.of();
     private NearbyMachines.Lookup nearby = null;
     private RedstoneMode redstoneMode = RedstoneMode.IGNORED;
-    private final Set<ResourceLocation> failedRecipes = new HashSet<>();
+    private final Set<Identifier> failedRecipes = new HashSet<>();
 
-    private final Set<ResourceLocation> cachedItemIds = new HashSet<>();
-    private final Set<ResourceLocation> cachedFluidIds = new HashSet<>();
+    private final Set<Identifier> cachedItemIds = new HashSet<>();
+    private final Set<Identifier> cachedFluidIds = new HashSet<>();
     private boolean cachedHasEnergy = false;
     private boolean storageContentCacheValid = false;
     private long lastResourceScanTime = -1;
     private long lastStorageChangeCount = -1;
-    private final Map<ResourceLocation, Long> recipeNextCheckTime = new HashMap<>();
+    private final Map<Identifier, Long> recipeNextCheckTime = new HashMap<>();
 
     private RecipeCandidateIndex cachedStructureRecipes = null;
     private final IntArrayList candidatePositions = new IntArrayList();
     private final IntArrayList nearMissPositions = new IntArrayList();
-    private final Map<ResourceLocation, BlockNote> blockReasons = new HashMap<>();
+    private final Map<Identifier, BlockNote> blockReasons = new HashMap<>();
     @Nullable
     private RecipeBlockReason shownBlockReason = null;
     private List<RecipeBlockReason> otherBlockReasons = List.of();
     private boolean candidatesValid = false;
-    private final Set<ResourceLocation> candidateItems = new HashSet<>();
-    private final Set<ResourceLocation> candidateFluids = new HashSet<>();
+    private final Set<Identifier> candidateItems = new HashSet<>();
+    private final Set<Identifier> candidateFluids = new HashSet<>();
     private boolean candidateEnergy = false;
     private int cachedRecipeVersion = -1;
     private int nextRecipeCheckIndex = 0;
-    private ResourceLocation lastStartedRecipeId = null;
+    private Identifier lastStartedRecipeId = null;
     private long lastRecipeStartTime = Long.MIN_VALUE;
     private long lastProgressTime = Long.MIN_VALUE;
     private RecipeSelectionMode recipeModeOverride = null;
     private String customName = null;
     private long recipeSelectionSequence = 0L;
-    private final Map<ResourceLocation, Long> inputItemLastStartedSequence = new HashMap<>();
-    private final Map<ResourceLocation, Long> recipeLastStartedSequence = new HashMap<>();
+    private final Map<Identifier, Long> inputItemLastStartedSequence = new HashMap<>();
+    private final Map<Identifier, Long> recipeLastStartedSequence = new HashMap<>();
 
     @Getter
-    private ResourceLocation selectedRecipeId = null;
-    private ResourceLocation requestedRecipeId = null;
+    private Identifier selectedRecipeId = null;
+    private Identifier requestedRecipeId = null;
     private Object requestOwner = null;
     private long requestExpiresAt = 0L;
     private int requestedCrafts = 0;
@@ -198,7 +203,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     private boolean linkExportRequested = false;
     private long lastLinkExport = -1L;
     private final TierPrefs assemblyTiers = new TierPrefs();
-    private ResourceLocation assemblyStructureId = null;
+    private Identifier assemblyStructureId = null;
     private boolean wasActive = false;
     private long lastSync = Long.MIN_VALUE / 2;
     @Getter
@@ -331,7 +336,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     private void loadFluidVolumes(CompoundTag tag, HolderLookup.Provider registries) {
-        fluidVolumes = tag.contains("FluidVolumes") ? FluidVolumeState.loadAll(tag.getList("FluidVolumes", Tag.TAG_COMPOUND), registries) : List.of();
+        fluidVolumes = tag.contains("FluidVolumes") ? FluidVolumeState.loadAll(tag.getListOrEmpty("FluidVolumes"), registries) : List.of();
         AABB bounds = null;
         for (FluidVolumeState volume : fluidVolumes) {
             if (volume.getBounds() != null) {
@@ -345,10 +350,10 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     private void loadEffectFluids(CompoundTag tag, HolderLookup.Provider registries) {
         var fluids = List.<FluidStack>of();
         if (tag.contains("EffectFluids")) {
-            var list = tag.getList("EffectFluids", Tag.TAG_COMPOUND);
+            var list = tag.getListOrEmpty("EffectFluids");
             var loaded = new ArrayList<FluidStack>(list.size());
             for (int i = 0; i < list.size(); i++) {
-                loaded.add(FluidStack.parseOptional(registries, list.getCompound(i)));
+                loaded.add(TagIO.loadFluid(registries, list.getCompoundOrEmpty(i)));
             }
             fluids = loaded;
         }
@@ -755,7 +760,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         }
     }
 
-    private void startCopies(RecipeModel recipe, @Nullable ResourceLocation requested, long gameTime, @Nullable ResourceLocation inputKey) {
+    private void startCopies(RecipeModel recipe, @Nullable Identifier requested, long gameTime, @Nullable Identifier inputKey) {
         while (isEligible(recipe, requested, gameTime)) {
             if (!recipe.conditions().isEmpty() && recipe.conditions().firstFailingStart(conditionContext()) >= 0) {
                 return;
@@ -767,7 +772,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         }
     }
 
-    private boolean isEligible(RecipeModel recipe, @Nullable ResourceLocation requested, long gameTime) {
+    private boolean isEligible(RecipeModel recipe, @Nullable Identifier requested, long gameTime) {
         if (runningCopies(recipe.id()) >= maxRecipeCopies()) {
             return false;
         }
@@ -832,7 +837,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         return (allowParallel || running == 0) && underLimit;
     }
 
-    public int runningCopies(ResourceLocation recipeId) {
+    public int runningCopies(Identifier recipeId) {
         return runCounts.getInt(recipeId);
     }
 
@@ -851,7 +856,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         return structure == null ? 1 : structure.maxRecipeCopies();
     }
 
-    private boolean startRecipe(RecipeModel recipe, long gameTime, @Nullable ResourceLocation inputKey, RecipeStateModel state) {
+    private boolean startRecipe(RecipeModel recipe, long gameTime, @Nullable Identifier inputKey, RecipeStateModel state) {
         if (MMInteropManager.KUBEJS.isPresent() && !MMInteropManager.KUBEJS.get().postRecipeStarted(this, recipe.id())) {
             recipeNextCheckTime.put(recipe.id(), gameTime + SKIP_COOLDOWN);
             return false;
@@ -1032,13 +1037,13 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         return true;
     }
 
-    private void noteBlocked(ResourceLocation recipeId, RecipeStateModel state, long gameTime) {
+    private void noteBlocked(Identifier recipeId, RecipeStateModel state, long gameTime) {
         if (state.getBlockedKind() != null) {
             noteBlocked(recipeId, state.getBlockedKind(), state.getBlockedIndex(), gameTime);
         }
     }
 
-    private void noteBlocked(ResourceLocation recipeId, RecipeBlockReason.Kind kind, int index, long gameTime) {
+    private void noteBlocked(Identifier recipeId, RecipeBlockReason.Kind kind, int index, long gameTime) {
         var note = blockReasons.get(recipeId);
         if (note == null) {
             blockReasons.put(recipeId, new BlockNote(new RecipeBlockReason(recipeId, kind, index), gameTime));
@@ -1098,7 +1103,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     private List<RecipeBlockReason> rankBlockReasons() {
-        var ready = new HashMap<ResourceLocation, Double>();
+        var ready = new HashMap<Identifier, Double>();
         for (var note : blockReasons.values()) {
             ready.put(note.reason.recipeId(), readyInputs(note.reason.recipe()));
         }
@@ -1237,7 +1242,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     @Override
-    protected void applyImplicitComponents(DataComponentInput input) {
+    protected void applyImplicitComponents(DataComponentGetter input) {
         super.applyImplicitComponents(input);
         var name = input.get(DataComponents.CUSTOM_NAME);
         if (name != null) {
@@ -1254,8 +1259,8 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     @Override
-    public void removeComponentsFromTag(CompoundTag tag) {
-        tag.remove("CustomName");
+    public void removeComponentsFromTag(ValueOutput output) {
+        output.discard("CustomName");
     }
 
     public @Nullable LinkData getNetworkLink() {
@@ -1278,7 +1283,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         }
     }
 
-    public void setAssemblyStructureId(ResourceLocation id) {
+    public void setAssemblyStructureId(Identifier id) {
         if (findAssemblyCandidate(id) == null || id.equals(assemblyStructureId)) {
             return;
         }
@@ -1287,7 +1292,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     public List<StructureModel> getAssemblyCandidates() {
-        var byId = new TreeMap<ResourceLocation, StructureModel>();
+        var byId = new TreeMap<Identifier, StructureModel>();
         for (StructureModel candidate : StructureManager.getStructuresForController(controllerId)) {
             byId.put(candidate.id(), candidate);
         }
@@ -1307,7 +1312,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         return candidates.isEmpty() ? null : candidates.get(0);
     }
 
-    public @Nullable StructureModel findAssemblyCandidate(@Nullable ResourceLocation id) {
+    public @Nullable StructureModel findAssemblyCandidate(@Nullable Identifier id) {
         if (id == null) {
             return null;
         }
@@ -1370,7 +1375,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     public int getActiveRecipeCount() {
-        return level != null && level.isClientSide ? syncedRunCount : activeRecipes.size();
+        return level != null && level.isClientSide() ? syncedRunCount : activeRecipes.size();
     }
 
     public int getDisplayedParallelLimit() {
@@ -1420,7 +1425,26 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     @Override
-    protected void saveAdditional(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
+        saveTag(tag, TagIO.registries(level));
+        TagIO.write(output, tag);
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        loadTag(TagIO.read(input), input.lookup());
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        RemovalAwareBlock.notify(level, pos, state);
+    }
+
+    protected void saveTag(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
         ListTag runsTag = new ListTag();
         for (int i = 0; i < activeRecipes.size(); i++) {
             var run = activeRecipes.get(i);
@@ -1466,7 +1490,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         tag.putLong("recipeSelectionSequence", recipeSelectionSequence);
         if (!inputItemLastStartedSequence.isEmpty()) {
             CompoundTag inputHistoryTag = new CompoundTag();
-            for (Map.Entry<ResourceLocation, Long> entry : inputItemLastStartedSequence.entrySet()) {
+            for (Map.Entry<Identifier, Long> entry : inputItemLastStartedSequence.entrySet()) {
                 inputHistoryTag.putLong(entry.getKey().toString(), entry.getValue());
             }
             tag.put("inputItemLastStartedSequence", inputHistoryTag);
@@ -1476,81 +1500,78 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         }
         tag.putBoolean("filler", true);
         tag.putInt("redstoneMode", redstoneMode.ordinal());
-        super.saveAdditional(tag, registries);
     }
 
-    @Override
-    protected void loadAdditional(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void loadTag(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
         loadFluidVolumes(tag, registries);
         loadEffectFluids(tag, registries);
         activeRecipes.clear();
         if (tag.contains("activeRuns")) {
-            ListTag runsTag = tag.getList("activeRuns", Tag.TAG_COMPOUND);
+            ListTag runsTag = tag.getListOrEmpty("activeRuns");
             for (int i = 0; i < runsTag.size(); i++) {
-                CompoundTag runTag = runsTag.getCompound(i);
-                ResourceLocation recipeId = ResourceLocation.tryParse(runTag.getString("id"));
+                CompoundTag runTag = runsTag.getCompoundOrEmpty(i);
+                Identifier recipeId = Identifier.tryParse(runTag.getStringOr("id", ""));
                 if (recipeId != null) {
-                    activeRecipes.add(new ActiveRun(recipeId, RecipeStateModel.load(runTag.getCompound("state"), registries)));
+                    activeRecipes.add(new ActiveRun(recipeId, RecipeStateModel.load(runTag.getCompoundOrEmpty("state"), registries)));
                 }
             }
         } else {
-            CompoundTag recipesTag = tag.getCompound("activeRecipes");
-            for (String key : recipesTag.getAllKeys()) {
-                ResourceLocation recipeId = ResourceLocation.tryParse(key);
+            CompoundTag recipesTag = tag.getCompoundOrEmpty("activeRecipes");
+            for (String key : recipesTag.keySet()) {
+                Identifier recipeId = Identifier.tryParse(key);
                 if (recipeId != null) {
-                    activeRecipes.add(new ActiveRun(recipeId, RecipeStateModel.load(recipesTag.getCompound(key), registries)));
+                    activeRecipes.add(new ActiveRun(recipeId, RecipeStateModel.load(recipesTag.getCompoundOrEmpty(key), registries)));
                 }
             }
         }
         recountRuns();
-        syncedRunCount = tag.contains("activeRunCount") ? tag.getInt("activeRunCount") : activeRecipes.size();
+        syncedRunCount = tag.contains("activeRunCount") ? tag.getIntOr("activeRunCount", 0) : activeRecipes.size();
         var previousStructure = structure;
         var previousRotation = formedRotation;
-        structure = tag.contains("structureId") ? StructureManager.STRUCTURES.get(ResourceLocation.tryParse(tag.getString("structureId"))) : null;
-        isFormed = tag.contains("isFormed") ? tag.getBoolean("isFormed") : structure != null;
+        structure = tag.contains("structureId") ? StructureManager.STRUCTURES.get(Identifier.tryParse(tag.getStringOr("structureId", ""))) : null;
+        isFormed = tag.contains("isFormed") ? tag.getBooleanOr("isFormed", false) : structure != null;
         if (tag.contains("FormedRotation")) {
-            formedRotation = parseRotation(tag.getString("FormedRotation"));
+            formedRotation = parseRotation(tag.getStringOr("FormedRotation", ""));
         } else if (level == null || level.isClientSide()) {
             formedRotation = null;
         }
         if (level != null && level.isClientSide() && (previousStructure != structure || previousRotation != formedRotation)) {
             level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
-        lastStartedRecipeId = tag.contains("lastStartedRecipeId") ? ResourceLocation.tryParse(tag.getString("lastStartedRecipeId")) : null;
-        lastRecipeStartTime = tag.contains("lastRecipeStartTime") ? tag.getLong("lastRecipeStartTime") : Long.MIN_VALUE;
-        lastProgressTime = tag.contains("lastProgressTime") ? tag.getLong("lastProgressTime") : Long.MIN_VALUE;
-        recipeModeOverride = tag.contains("RecipeSelectionMode") ? RecipeSelectionMode.parse(tag.getString("RecipeSelectionMode")) : null;
-        customName = tag.contains("CustomName") ? tag.getString("CustomName") : null;
-        soundMuted = tag.getBoolean("SoundMuted");
-        var display = ModelDisplay.parse(tag.getString("ModelDisplay"));
+        lastStartedRecipeId = tag.contains("lastStartedRecipeId") ? Identifier.tryParse(tag.getStringOr("lastStartedRecipeId", "")) : null;
+        lastRecipeStartTime = tag.contains("lastRecipeStartTime") ? tag.getLongOr("lastRecipeStartTime", 0L) : Long.MIN_VALUE;
+        lastProgressTime = tag.contains("lastProgressTime") ? tag.getLongOr("lastProgressTime", 0L) : Long.MIN_VALUE;
+        recipeModeOverride = tag.contains("RecipeSelectionMode") ? RecipeSelectionMode.parse(tag.getStringOr("RecipeSelectionMode", "")) : null;
+        customName = tag.contains("CustomName") ? tag.getStringOr("CustomName", "") : null;
+        soundMuted = tag.getBooleanOr("SoundMuted", false);
+        var display = ModelDisplay.parse(tag.getStringOr("ModelDisplay", ""));
         modelDisplay = display == null ? ModelDisplay.ON : display;
-        networkLink = tag.contains("NetworkLink") ? LinkData.load(tag.getCompound("NetworkLink")) : null;
-        lastLinkExport = tag.contains("LastLinkExport") ? tag.getLong("LastLinkExport") : -1L;
-        assemblyTiers.copyFrom(TierPrefs.load(tag.getCompound("AssemblyTiers")));
-        assemblyStructureId = tag.contains("AssemblyStructure") ? ResourceLocation.tryParse(tag.getString("AssemblyStructure")) : null;
-        selectedRecipeId = tag.contains("selectedRecipe") ? ResourceLocation.tryParse(tag.getString("selectedRecipe")) : null;
-        recipeSelectionSequence = tag.getLong("recipeSelectionSequence");
+        networkLink = tag.contains("NetworkLink") ? LinkData.load(tag.getCompoundOrEmpty("NetworkLink")) : null;
+        lastLinkExport = tag.contains("LastLinkExport") ? tag.getLongOr("LastLinkExport", 0L) : -1L;
+        assemblyTiers.copyFrom(TierPrefs.load(tag.getCompoundOrEmpty("AssemblyTiers")));
+        assemblyStructureId = tag.contains("AssemblyStructure") ? Identifier.tryParse(tag.getStringOr("AssemblyStructure", "")) : null;
+        selectedRecipeId = tag.contains("selectedRecipe") ? Identifier.tryParse(tag.getStringOr("selectedRecipe", "")) : null;
+        recipeSelectionSequence = tag.getLongOr("recipeSelectionSequence", 0L);
         inputItemLastStartedSequence.clear();
-        CompoundTag inputHistoryTag = tag.getCompound("inputItemLastStartedSequence");
-        for (String key : inputHistoryTag.getAllKeys()) {
-            ResourceLocation itemId = ResourceLocation.tryParse(key);
+        CompoundTag inputHistoryTag = tag.getCompoundOrEmpty("inputItemLastStartedSequence");
+        for (String key : inputHistoryTag.keySet()) {
+            Identifier itemId = Identifier.tryParse(key);
             if (itemId != null) {
-                inputItemLastStartedSequence.put(itemId, inputHistoryTag.getLong(key));
+                inputItemLastStartedSequence.put(itemId, inputHistoryTag.getLongOr(key, 0L));
             }
         }
-        shownBlockReason = tag.contains("BlockReason") ? RecipeBlockReason.load(tag.getCompound("BlockReason")) : null;
+        shownBlockReason = tag.contains("BlockReason") ? RecipeBlockReason.load(tag.getCompoundOrEmpty("BlockReason")) : null;
         var others = new ArrayList<RecipeBlockReason>();
-        var othersTag = tag.getList("OtherBlockReasons", Tag.TAG_COMPOUND);
+        var othersTag = tag.getListOrEmpty("OtherBlockReasons");
         for (int i = 0; i < othersTag.size(); i++) {
-            var reason = RecipeBlockReason.load(othersTag.getCompound(i));
+            var reason = RecipeBlockReason.load(othersTag.getCompoundOrEmpty(i));
             if (reason != null) {
                 others.add(reason);
             }
         }
         otherBlockReasons = List.copyOf(others);
         updateCurrentRecipe();
-        int mode = tag.getInt("redstoneMode");
+        int mode = tag.getIntOr("redstoneMode", 0);
         var modes = RedstoneMode.values();
         redstoneMode = mode >= 0 && mode < modes.length ? modes[mode] : RedstoneMode.IGNORED;
     }
@@ -1558,9 +1579,9 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     @Override
     public @NotNull CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
-        saveAdditional(tag, registries);
+        saveTag(tag, registries);
         if (activeRecipes.size() > 1) {
-            ListTag runsTag = tag.getList("activeRuns", Tag.TAG_COMPOUND);
+            ListTag runsTag = tag.getListOrEmpty("activeRuns");
             while (runsTag.size() > 1) {
                 runsTag.remove(runsTag.size() - 1);
             }
@@ -1582,7 +1603,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         if (!effectFluids.isEmpty()) {
             var list = new ListTag();
             for (FluidStack fluid : effectFluids) {
-                list.add(fluid.saveOptional(registries));
+                list.add(TagIO.saveFluid(registries, fluid));
             }
             tag.put("EffectFluids", list);
         }
@@ -1593,8 +1614,8 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
     }
 
     @Override
-    public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
-        loadAdditional(tag, registries);
+    public void handleUpdateTag(ValueInput input) {
+        loadTag(TagIO.read(input), input.lookup());
     }
 
     @Nullable
@@ -1630,7 +1651,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         return getRecipeSelectionMode() == RecipeSelectionMode.MANUAL;
     }
 
-    public void selectRecipe(@Nullable ResourceLocation recipeId) {
+    public void selectRecipe(@Nullable Identifier recipeId) {
         if (recipeId != null) {
             var recipe = MachineRecipeManager.RECIPES.get(recipeId);
             if (recipe == null || structure == null || !recipe.runsIn(structure.id())) {
@@ -1642,7 +1663,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         markChanged();
     }
 
-    public void requestRecipe(Object owner, ResourceLocation recipeId, long gameTime, int crafts) {
+    public void requestRecipe(Object owner, Identifier recipeId, long gameTime, int crafts) {
         if (!recipeId.equals(requestedRecipeId)) {
             var recipe = MachineRecipeManager.RECIPES.get(recipeId);
             if (recipe == null || structure == null || !recipe.runsIn(structure.id())) {
@@ -1656,7 +1677,7 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         requestExpiresAt = gameTime + REQUEST_TIMEOUT;
     }
 
-    public void clearRequest(Object owner, ResourceLocation recipeId) {
+    public void clearRequest(Object owner, Identifier recipeId) {
         if (owner == requestOwner && recipeId.equals(requestedRecipeId)) {
             requestedRecipeId = null;
             requestOwner = null;
@@ -1711,14 +1732,14 @@ public class MachineControllerBlockEntity extends BlockEntity implements IContro
         return lastLinkExport;
     }
 
-    public boolean isRecipeRunning(ResourceLocation recipeId) {
+    public boolean isRecipeRunning(Identifier recipeId) {
         return runningCopies(recipeId) > 0;
     }
 
-    private record ActiveRun(ResourceLocation id, RecipeStateModel state) {
+    private record ActiveRun(Identifier id, RecipeStateModel state) {
     }
 
-    private @Nullable ResourceLocation activeRequest(long gameTime) {
+    private @Nullable Identifier activeRequest(long gameTime) {
         if (requestedRecipeId != null && gameTime > requestExpiresAt) {
             requestedRecipeId = null;
             requestOwner = null;

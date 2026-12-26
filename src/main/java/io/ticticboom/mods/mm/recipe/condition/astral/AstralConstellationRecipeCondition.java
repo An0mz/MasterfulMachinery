@@ -7,13 +7,13 @@ import io.ticticboom.mods.mm.recipe.condition.IRecipeCondition;
 import io.ticticboom.mods.mm.recipe.condition.RecipeConditionContext;
 import io.ticticboom.mods.mm.util.ParserUtils;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public class AstralConstellationRecipeCondition implements IRecipeCondition {
 
-    private final ResourceLocation constellation;
+    private final Identifier constellation;
 
-    public AstralConstellationRecipeCondition(ResourceLocation constellation) {
+    public AstralConstellationRecipeCondition(Identifier constellation) {
         this.constellation = constellation;
     }
 

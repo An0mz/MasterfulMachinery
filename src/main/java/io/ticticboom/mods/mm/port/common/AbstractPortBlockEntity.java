@@ -1,5 +1,9 @@
 package io.ticticboom.mods.mm.port.common;
 
+import io.ticticboom.mods.mm.util.RemovalAwareBlock;
+import io.ticticboom.mods.mm.util.TagIO;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.ValueInput;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.machine.register.ControllerState;
 import io.ticticboom.mods.mm.port.IPortBlockEntity;
@@ -94,7 +98,26 @@ public abstract class AbstractPortBlockEntity extends BlockEntity implements IPo
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        var tag = new CompoundTag();
+        saveTag(tag, TagIO.registries(level));
+        TagIO.write(output, tag);
+    }
+
+    @Override
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        loadTag(TagIO.read(input), input.lookup());
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        RemovalAwareBlock.notify(level, pos, state);
+    }
+
+    protected void saveTag(CompoundTag tag, HolderLookup.Provider registries) {
         tag.put(Ref.NBT_STORAGE_KEY, getStorage().save(new CompoundTag(), registries));
         if (autoIO != null) {
             autoIO.save(tag);
@@ -106,28 +129,25 @@ public abstract class AbstractPortBlockEntity extends BlockEntity implements IPo
         if (machineColors != null) {
             tag.putIntArray(COLORS_KEY, machineColors);
         }
-        super.saveAdditional(tag, registries);
     }
 
-    @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        getStorage().load(tag.getCompound(Ref.NBT_STORAGE_KEY), registries);
+    protected void loadTag(CompoundTag tag, HolderLookup.Provider registries) {
+        getStorage().load(tag.getCompoundOrEmpty(Ref.NBT_STORAGE_KEY), registries);
         if (autoIO != null) {
             autoIO.load(tag);
         }
-        machineFront = tag.contains(FRONT_KEY) ? Direction.from2DDataValue(tag.getByte(FRONT_KEY)) : null;
+        machineFront = tag.contains(FRONT_KEY) ? Direction.from2DDataValue(tag.getByteOr(FRONT_KEY, (byte) 0)) : null;
         var states = ControllerState.values();
-        int state = tag.getByte(STATE_KEY);
+        int state = tag.getByteOr(STATE_KEY, (byte) 0);
         machineState = state >= 0 && state < states.length ? states[state] : ControllerState.UNFORMED;
-        int[] colors = tag.getIntArray(COLORS_KEY);
+        int[] colors = tag.getIntArray(COLORS_KEY).orElseGet(() -> new int[0]);
         machineColors = colors.length == states.length ? colors : null;
-        super.loadAdditional(tag, registries);
     }
 
     @Override
     public @NotNull CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
-        saveAdditional(tag, registries);
+        saveTag(tag, registries);
         return tag;
     }
 

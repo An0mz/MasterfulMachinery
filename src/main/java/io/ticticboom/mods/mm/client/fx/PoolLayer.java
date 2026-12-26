@@ -2,9 +2,9 @@ package io.ticticboom.mods.mm.client.fx;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public final class PoolLayer implements FxLayer {
@@ -17,7 +17,7 @@ public final class PoolLayer implements FxLayer {
     private final String at;
     @Nullable
     private final String to;
-    private final ResourceLocation texture;
+    private final Identifier texture;
     private final FxTint color;
     private final boolean portColor;
     private final boolean portTexture;
@@ -135,7 +135,7 @@ public final class PoolLayer implements FxLayer {
                         vc = ctx.buffers.getBuffer(FxFluidSprite.renderType(false));
                     } else {
                         if (renderType == null) {
-                            renderType = RenderType.entityTranslucent(texture);
+                            renderType = FxRenderTypes.translucent(texture);
                         }
                         vc = ctx.buffers.getBuffer(renderType);
                     }
@@ -170,7 +170,7 @@ public final class PoolLayer implements FxLayer {
                         vs[k][i] = sprite == null ? (float) pv : sprite.v(pv);
                     }
                 }
-                int light = glow ? LightTexture.FULL_BRIGHT : c.lightAt(c.landing() + 0.5);
+                int light = glow ? LightCoordsUtil.FULL_BRIGHT : c.lightAt(c.landing() + 0.5);
                 for (int k = 0; k < RINGS.length - 1; k++) {
                     for (int i = 0; i < POINTS; i += step) {
                         int j = (i + step) % POINTS;

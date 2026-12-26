@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.recipe;
 
+import io.ticticboom.mods.mm.util.TagIO;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -128,7 +129,7 @@ public class RecipeStateModel {
             captures.forEach((name, stacks) -> {
                 var list = new ListTag();
                 for (ItemStack stack : stacks) {
-                    list.add(stack.save(registries));
+                    list.add(TagIO.saveItem(registries, stack));
                 }
                 capturesTag.put(name, list);
             });
@@ -145,7 +146,7 @@ public class RecipeStateModel {
         if (consumedItems != null) {
             var items = new ListTag();
             for (ItemStack stack : consumedItems) {
-                if (!stack.isEmpty()) items.add(stack.save(registries));
+                if (!stack.isEmpty()) items.add(TagIO.saveItem(registries, stack));
             }
             tag.put(CONSUMED_ITEMS_KEY, items);
         }
@@ -154,36 +155,38 @@ public class RecipeStateModel {
 
     public static RecipeStateModel load(CompoundTag tag, HolderLookup.Provider registries) {
         RecipeStateModel model = new RecipeStateModel();
-        model.setCanProcess(tag.getBoolean("canProcess"));
-        model.setTickProgress(tag.getInt("tickProgress"));
-        model.setTickPercentage(tag.getDouble("tickPercentage"));
-        model.setCanFinish(tag.getBoolean("canFinish"));
-        model.setProgressCarry(tag.getDouble("progressCarry"));
+        model.setCanProcess(tag.getBooleanOr("canProcess", false));
+        model.setTickProgress(tag.getIntOr("tickProgress", 0));
+        model.setTickPercentage(tag.getDoubleOr("tickPercentage", 0.0));
+        model.setCanFinish(tag.getBooleanOr("canFinish", false));
+        model.setProgressCarry(tag.getDoubleOr("progressCarry", 0.0));
         if (tag.contains(ROLL_TOKENS_KEY)) {
-            var rolls = tag.getCompound(ROLL_TOKENS_KEY);
-            for (String key : rolls.getAllKeys()) {
-                model.rollTokens.put(key, rolls.getDouble(key));
+            var rolls = tag.getCompoundOrEmpty(ROLL_TOKENS_KEY);
+            for (String key : rolls.keySet()) {
+                model.rollTokens.put(key, rolls.getDoubleOr(key, 0.0));
             }
         }
-        var capturesTag = tag.getCompound("captures");
-        for (String name : capturesTag.getAllKeys()) {
+        var capturesTag = tag.getCompoundOrEmpty("captures");
+        for (String name : capturesTag.keySet()) {
             var stacks = new ArrayList<ItemStack>();
-            for (Tag item : capturesTag.getList(name, Tag.TAG_COMPOUND)) {
-                ItemStack.parse(registries, item).ifPresent(stacks::add);
+            for (Tag item : capturesTag.getListOrEmpty(name)) {
+                var stack = TagIO.loadItem(registries, item);
+                if (!stack.isEmpty()) stacks.add(stack);
             }
             model.setCaptured(name, stacks);
         }
-        var countsTag = tag.getCompound("counts");
-        for (String name : countsTag.getAllKeys()) {
-            model.setCount(name, countsTag.getInt(name));
+        var countsTag = tag.getCompoundOrEmpty("counts");
+        for (String name : countsTag.keySet()) {
+            model.setCount(name, countsTag.getIntOr(name, 0));
         }
         if (tag.contains("costMultiplier")) {
-            model.setCostMultiplier(tag.getDouble("costMultiplier"));
+            model.setCostMultiplier(tag.getDoubleOr("costMultiplier", 0.0));
         }
         if (tag.contains(CONSUMED_ITEMS_KEY)) {
             model.trackConsumedItems();
-            for (Tag item : tag.getList(CONSUMED_ITEMS_KEY, Tag.TAG_COMPOUND)) {
-                ItemStack.parse(registries, item).ifPresent(model.consumedItems::add);
+            for (Tag item : tag.getListOrEmpty(CONSUMED_ITEMS_KEY)) {
+                var stack = TagIO.loadItem(registries, item);
+                if (!stack.isEmpty()) model.consumedItems.add(stack);
             }
         }
         return model;

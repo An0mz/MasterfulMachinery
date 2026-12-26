@@ -173,9 +173,9 @@ public class ProjectEEmcPortStorage implements IPortStorage {
 
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
-        stored = Math.min(capacity, tag.getLong("stored"));
+        stored = Math.min(capacity, tag.getLongOr("stored", 0L));
         if (tag.contains("klein")) {
-            klein.deserializeNBT(registries, tag.getCompound("klein"));
+            klein.deserializeNBT(registries, tag.getCompoundOrEmpty("klein"));
         }
     }
 

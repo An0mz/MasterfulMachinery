@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.client.event;
 
+import java.util.List;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.client.render.ControllerVisualsRenderer;
 import io.ticticboom.mods.mm.client.render.PortStatusLightRenderer;
@@ -19,9 +20,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class ControllerColorEvents {
-    private static final int NO_TINT = 0xFFFFFF;
     private static final int ORIGINAL_SCREEN_COLOR = 0x5CFF89;
 
     private ControllerColorEvents() {
@@ -45,32 +45,19 @@ public final class ControllerColorEvents {
     }
 
     @SubscribeEvent
-    public static void onBlockColors(RegisterColorHandlersEvent.Block event) {
+    public static void onBlockTints(RegisterColorHandlersEvent.BlockTintSources event) {
         Block[] blocks = MMControllerRegistry.CONTROLLERS.stream()
                 .map(holder -> holder.getBlock().get())
                 .toArray(Block[]::new);
-        event.register((state, level, pos, tintIndex) -> {
-            if (tintIndex != 0 || !(state.getBlock() instanceof MachineControllerBlock block)) {
-                return NO_TINT;
-            }
-            ControllerState machineState = level == null || pos == null
-                    ? ControllerState.IDLE
-                    : state.getValue(ControllerState.PROPERTY);
-            return screenColor(block, machineState);
-        }, blocks);
+        event.register(List.of(ControllerScreenTint.INSTANCE), blocks);
     }
 
     @SubscribeEvent
-    public static void onItemColors(RegisterColorHandlersEvent.Item event) {
-        for (var holder : MMControllerRegistry.CONTROLLERS) {
-            if (holder.getBlock().get() instanceof MachineControllerBlock block) {
-                event.register((stack, tintIndex) -> tintIndex == 0 ? 0xFF000000 | screenColor(block, ControllerState.IDLE) : -1,
-                        holder.getItem().get());
-            }
-        }
+    public static void onItemTints(RegisterColorHandlersEvent.ItemTintSources event) {
+        event.register(ControllerScreenTint.ID, ControllerScreenTint.CODEC);
     }
 
-    private static int screenColor(MachineControllerBlock block, ControllerState state) {
+    static int screenColor(MachineControllerBlock block, ControllerState state) {
         if (!MMConfigSetup.CLIENT.tintControllerScreen.get()) {
             return ORIGINAL_SCREEN_COLOR;
         }

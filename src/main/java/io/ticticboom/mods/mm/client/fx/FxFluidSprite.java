@@ -1,10 +1,12 @@
 package io.ticticboom.mods.mm.client.fx;
 
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import io.ticticboom.mods.mm.client.FluidSprites;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -30,33 +32,29 @@ public final class FxFluidSprite {
 
     @Nullable
     public static FxFluidSprite still(FluidStack fluid) {
-        return of(IClientFluidTypeExtensions.of(fluid.getFluid()).getStillTexture(fluid));
+        return of(FluidSprites.still(fluid.getFluid()));
     }
 
     @Nullable
     public static FxFluidSprite flowing(FluidStack fluid) {
-        FxFluidSprite flowing = of(IClientFluidTypeExtensions.of(fluid.getFluid()).getFlowingTexture(fluid));
+        FxFluidSprite flowing = of(FluidSprites.flowing(fluid.getFluid()));
         return flowing != null ? flowing : still(fluid);
     }
 
     @Nullable
-    private static FxFluidSprite of(@Nullable ResourceLocation id) {
-        if (id == null) {
-            return null;
-        }
-        TextureAtlasSprite sprite = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(id);
-        return sprite.contents().name().equals(MissingTextureAtlasSprite.getLocation()) ? null : new FxFluidSprite(sprite);
+    private static FxFluidSprite of(TextureAtlasSprite sprite) {
+        return FluidSprites.missing(sprite) ? null : new FxFluidSprite(sprite);
     }
 
     public static RenderType renderType(boolean cull) {
         if (cull) {
             if (culled == null) {
-                culled = RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS);
+                culled = FxRenderTypes.translucentCull(TextureAtlas.LOCATION_BLOCKS);
             }
             return culled;
         }
         if (plain == null) {
-            plain = RenderType.entityTranslucent(InventoryMenu.BLOCK_ATLAS);
+            plain = FxRenderTypes.translucent(TextureAtlas.LOCATION_BLOCKS);
         }
         return plain;
     }

@@ -1,5 +1,6 @@
 package io.ticticboom.mods.mm.builder.me;
 
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import io.ticticboom.mods.mm.Ref;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -205,7 +206,7 @@ public final class CraftTracker {
                     order.unseen.computeIfPresent(handle, (h, polls) -> polls + 1);
                 }
                 if (state == CraftHandle.State.FAILED && order.reported.add(handle)) {
-                    player.displayClientMessage(entry(handle.item(), handle.amount(), handle.failure()).withStyle(ChatFormatting.YELLOW), true);
+                    player.sendOverlayMessage(entry(handle.item(), handle.amount(), handle.failure()).withStyle(ChatFormatting.YELLOW));
                 }
             }
         }
@@ -214,7 +215,7 @@ public final class CraftTracker {
     }
 
     public static MutableComponent amount(Item item, int count) {
-        return Component.empty().append(item.getDescription()).append(Component.literal(" ×" + count));
+        return Component.empty().append(item.getName(new ItemStack(item))).append(Component.literal(" ×" + count));
     }
 
     public static MutableComponent itemsWord(int count) {

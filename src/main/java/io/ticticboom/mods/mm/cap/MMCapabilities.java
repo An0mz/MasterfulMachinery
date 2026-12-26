@@ -1,10 +1,19 @@
 package io.ticticboom.mods.mm.cap;
 
+import io.ticticboom.mods.mm.gateway.InputGatewayBlockEntity;
+import io.ticticboom.mods.mm.config.MMConfig;
+import io.ticticboom.mods.mm.tool.ToolComponents;
+import net.neoforged.neoforge.transfer.energy.ItemAccessEnergyHandler;
+import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.level.Level;
+import net.minecraft.core.BlockPos;
+import java.util.function.Function;
+import io.ticticboom.mods.mm.cap.transfer.EnergyTransferAdapter;
+import io.ticticboom.mods.mm.cap.transfer.FluidTransferAdapter;
+import io.ticticboom.mods.mm.cap.transfer.ItemTransferAdapter;
 import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.controller.MMControllerRegistry;
 import io.ticticboom.mods.mm.controller.single.register.SingleMachineBlockEntity;
-import io.ticticboom.mods.mm.tool.ToolEnergy;
-import net.neoforged.neoforge.capabilities.ItemCapability;
 import io.ticticboom.mods.mm.setup.MMRegisters;
 import io.ticticboom.mods.mm.port.IPortBlockEntity;
 import io.ticticboom.mods.mm.port.MMPortRegistry;
@@ -36,17 +45,66 @@ import java.util.List;
  * and energy block capabilities, so these constants are aliases kept only so the rest of the
  * codebase can carry on referring to MMCapabilities.
  */
-@EventBusSubscriber(bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber
 public class MMCapabilities {
-    public static final BlockCapability<IItemHandler, Direction> ITEM = Capabilities.ItemHandler.BLOCK;
-    public static final BlockCapability<IFluidHandler, Direction> FLUID = Capabilities.FluidHandler.BLOCK;
-    public static final BlockCapability<IEnergyStorage, Direction> ENERGY = Capabilities.EnergyStorage.BLOCK;
-    public static final ItemCapability<IEnergyStorage, Void> ENERGY_ITEM = Capabilities.EnergyStorage.ITEM;
+    public static final BlockCapability<IItemHandler, Direction> ITEM = BlockCapability.createSided(Ref.id("item_handler"), IItemHandler.class);
+    public static final BlockCapability<IFluidHandler, Direction> FLUID = BlockCapability.createSided(Ref.id("fluid_handler"), IFluidHandler.class);
+    public static final BlockCapability<IEnergyStorage, Direction> ENERGY = BlockCapability.createSided(Ref.id("energy_handler"), IEnergyStorage.class);
+
+    @Nullable
+    public static IItemHandler itemsAt(Level level, BlockPos pos, Direction side) {
+        var own = level.getCapability(ITEM, pos, side);
+        if (own != null) {
+            return own;
+        }
+        var handler = level.getCapability(Capabilities.Item.BLOCK, pos, side);
+        return handler == null ? null : IItemHandler.of(handler);
+    }
+
+    @Nullable
+    public static IFluidHandler fluidsAt(Level level, BlockPos pos, Direction side) {
+        var own = level.getCapability(FLUID, pos, side);
+        if (own != null) {
+            return own;
+        }
+        var handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
+        return handler == null ? null : IFluidHandler.of(handler);
+    }
+
+    @Nullable
+    public static IEnergyStorage energyAt(Level level, BlockPos pos, Direction side) {
+        var own = level.getCapability(ENERGY, pos, side);
+        if (own != null) {
+            return own;
+        }
+        var handler = level.getCapability(Capabilities.Energy.BLOCK, pos, side);
+        return handler == null ? null : IEnergyStorage.of(handler);
+    }
+
+    private static <T extends BlockEntity> void registerHandlers(RegisterCapabilitiesEvent event, BlockEntityType<T> type,
+                                                                 Function<T, IItemHandler> items,
+                                                                 Function<T, IFluidHandler> fluids,
+                                                                 Function<T, IEnergyStorage> energy) {
+        event.registerBlockEntity(ITEM, type, (be, side) -> items.apply(be));
+        event.registerBlockEntity(FLUID, type, (be, side) -> fluids.apply(be));
+        event.registerBlockEntity(ENERGY, type, (be, side) -> energy.apply(be));
+        event.registerBlockEntity(Capabilities.Item.BLOCK, type, (be, side) -> ItemTransferAdapter.of(items.apply(be)));
+        event.registerBlockEntity(Capabilities.Fluid.BLOCK, type, (be, side) -> FluidTransferAdapter.of(fluids.apply(be)));
+        event.registerBlockEntity(Capabilities.Energy.BLOCK, type, (be, side) -> EnergyTransferAdapter.of(energy.apply(be)));
+    }
+
+    @Nullable
+    private static <T> T portCapability(BlockEntity be, BlockCapability<T, Direction> capability) {
+        if (be instanceof IPortBlockEntity port) {
+            var storage = port.getStorage();
+            return storage == null ? null : storage.getCapability(capability);
+        }
+        return null;
+    }
 
     @SubscribeEvent
     public static void registerCapabilities(RegisterCapabilitiesEvent event) {
-        var capabilities = new ArrayList<BlockCapability<?, Direction>>(List.of(ITEM, FLUID, ENERGY));
-        capabilities.addAll(compatCapabilities());
+        var capabilities = compatCapabilities();
 
         // Port block entity types are built from data at load time rather than declared
         // statically, so this walks whatever MMPortRegistry ended up with.
@@ -55,6 +113,7 @@ public class MMCapabilities {
             if (beType == null) {
                 continue;
             }
+            registerHandlers(event, beType, be -> portCapability(be, ITEM), be -> portCapability(be, FLUID), be -> portCapability(be, ENERGY));
             for (var capability : capabilities) {
                 registerPortCapability(event, beType, capability);
             }
@@ -70,22 +129,13 @@ public class MMCapabilities {
             if (Ref.Controller.SINGLE.equals(holder.getRegistryId())) {
                 @SuppressWarnings("unchecked")
                 var single = (BlockEntityType<SingleMachineBlockEntity>) holder.getBe().get();
-                event.registerBlockEntity(ITEM, single, (be, side) -> be.itemHandler());
-                event.registerBlockEntity(FLUID, single, (be, side) -> be.fluidHandler());
-                event.registerBlockEntity(ENERGY, single, (be, side) -> be.energyHandler());
-                if (ModList.get().isLoaded("mekanism")) {
-                    MekCapabilities.registerSingle(event, single);
-                }
+                registerHandlers(event, single, SingleMachineBlockEntity::itemHandler, SingleMachineBlockEntity::fluidHandler, SingleMachineBlockEntity::energyHandler);
             }
         }
-        event.registerItem(ENERGY_ITEM, (stack, context) -> ToolEnergy.of(stack), MMRegisters.MULTIBLOCK_TOOL.get());
+        event.registerItem(Capabilities.Energy.ITEM, (stack, access) -> new ItemAccessEnergyHandler(access, ToolComponents.ENERGY.get(),
+                MMConfig.TOOL_ENERGY_CAPACITY, MMConfig.TOOL_ENERGY_RECEIVE_RATE, MMConfig.TOOL_ENERGY_CAPACITY), MMRegisters.MULTIBLOCK_TOOL.get());
         var gateway = MMRegisters.INPUT_GATEWAY_BE.get();
-        event.registerBlockEntity(ITEM, gateway, (be, side) -> be.itemHandler());
-        event.registerBlockEntity(FLUID, gateway, (be, side) -> be.fluidHandler());
-        event.registerBlockEntity(ENERGY, gateway, (be, side) -> be.energyHandler());
-        if (ModList.get().isLoaded("mekanism")) {
-            MekCapabilities.registerGateway(event, gateway);
-        }
+        registerHandlers(event, gateway, InputGatewayBlockEntity::itemHandler, InputGatewayBlockEntity::fluidHandler, InputGatewayBlockEntity::energyHandler);
     }
 
     /**
@@ -98,27 +148,14 @@ public class MMCapabilities {
      */
     private static List<BlockCapability<?, Direction>> compatCapabilities() {
         var result = new ArrayList<BlockCapability<?, Direction>>();
-        if (ModList.get().isLoaded("mekanism")) {
-            result.add(MekCapabilities.CHEMICAL);
-            result.add(MekCapabilities.HEAT);
-        }
         if (ModList.get().isLoaded("pneumaticcraft")) {
             result.add(PncCapabilities.AIR_HANDLER_MACHINE);
         }
         if (ModList.get().isLoaded("replication")) {
             result.add(ReplicationCapabilities.MATTER_HANDLER);
         }
-        if (ModList.get().isLoaded("ars_nouveau")) {
-            result.add(ArsCapabilities.SOURCE);
-        }
-        if (ModList.get().isLoaded("projecte")) {
-            result.add(ProjectECapabilities.EMC_STORAGE);
-        }
-        if (ModList.get().isLoaded("astralsorcery")) {
-            result.add(AstralCapabilities.LUMEN_HANDLER);
-        }
         if (ModList.get().isLoaded("thaumaturge")) {
-            result.add(ThaumaturgeCapabilities.ESSENTIA_CONDUIT);
+            result.add(ThaumaturgeCapabilities.ESSENTIA_TRANSPORT);
             result.add(ThaumaturgeCapabilities.ESSENTIA_STORAGE);
             result.add(ThaumaturgeCapabilities.ESSENTIA_CONTAINER);
         }
@@ -130,12 +167,6 @@ public class MMCapabilities {
                                                    BlockCapability<T, Direction> capability) {
         @SuppressWarnings("unchecked")
         var typed = (BlockEntityType<BlockEntity>) beType;
-        event.registerBlockEntity(capability, typed, (be, side) -> {
-            if (be instanceof IPortBlockEntity port) {
-                var storage = port.getStorage();
-                return storage == null ? null : storage.getCapability(capability);
-            }
-            return null;
-        });
+        event.registerBlockEntity(capability, typed, (be, side) -> portCapability(be, capability));
     }
 }

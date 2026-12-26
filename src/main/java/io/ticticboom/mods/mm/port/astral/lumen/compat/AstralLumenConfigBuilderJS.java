@@ -3,7 +3,7 @@ package io.ticticboom.mods.mm.port.astral.lumen.compat;
 import io.ticticboom.mods.mm.compat.kjs.builder.PortConfigBuilderJS;
 import io.ticticboom.mods.mm.port.IPortStorageModel;
 import io.ticticboom.mods.mm.port.astral.lumen.AstralLumenPortStorageModel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +11,7 @@ import java.util.List;
 public class AstralLumenConfigBuilderJS extends PortConfigBuilderJS {
 
     private int capacity;
-    private final List<ResourceLocation> filter = new ArrayList<>();
+    private final List<Identifier> filter = new ArrayList<>();
 
     public AstralLumenConfigBuilderJS capacity(int capacity) {
         this.capacity = capacity;
@@ -20,7 +20,7 @@ public class AstralLumenConfigBuilderJS extends PortConfigBuilderJS {
 
     public AstralLumenConfigBuilderJS lumen(String... lumen) {
         for (String id : lumen) {
-            filter.add(ResourceLocation.parse(id));
+            filter.add(Identifier.parse(id));
         }
         return this;
     }

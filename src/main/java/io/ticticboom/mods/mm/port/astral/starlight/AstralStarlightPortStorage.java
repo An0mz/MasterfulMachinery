@@ -12,7 +12,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,7 +30,7 @@ public class AstralStarlightPortStorage implements IPortStorage {
     private final AstralStarlightPortStorageModel model;
     private final INotifyChangeFunction changed;
     private final UUID uid = UUID.randomUUID();
-    private final Map<ResourceLocation, Double> stored = new LinkedHashMap<>();
+    private final Map<Identifier, Double> stored = new LinkedHashMap<>();
 
     @Getter
     private final int capacity;
@@ -49,18 +49,18 @@ public class AstralStarlightPortStorage implements IPortStorage {
         return total;
     }
 
-    public double getStored(@Nullable ResourceLocation constellation) {
+    public double getStored(@Nullable Identifier constellation) {
         if (constellation == null) {
             return getTotal();
         }
         return stored.getOrDefault(constellation, 0d);
     }
 
-    public Map<ResourceLocation, Double> getStoredByConstellation() {
+    public Map<Identifier, Double> getStoredByConstellation() {
         return stored;
     }
 
-    public double receive(ResourceLocation constellation, double amount, boolean simulate) {
+    public double receive(Identifier constellation, double amount, boolean simulate) {
         var accepted = Math.min(capacity - getTotal(), Math.abs(amount));
         if (accepted <= 0) {
             return 0;
@@ -72,14 +72,14 @@ public class AstralStarlightPortStorage implements IPortStorage {
         return accepted;
     }
 
-    public double extract(@Nullable ResourceLocation constellation, double amount, boolean simulate) {
+    public double extract(@Nullable Identifier constellation, double amount, boolean simulate) {
         if (constellation != null) {
             return extractFrom(constellation, amount, simulate);
         }
         var order = new ArrayList<>(stored.keySet());
-        order.sort(Comparator.comparingDouble((ResourceLocation key) -> stored.get(key)).reversed());
+        order.sort(Comparator.comparingDouble((Identifier key) -> stored.get(key)).reversed());
         double drained = 0;
-        for (ResourceLocation key : order) {
+        for (Identifier key : order) {
             if (drained >= amount) {
                 break;
             }
@@ -88,7 +88,7 @@ public class AstralStarlightPortStorage implements IPortStorage {
         return drained;
     }
 
-    private double extractFrom(ResourceLocation constellation, double amount, boolean simulate) {
+    private double extractFrom(Identifier constellation, double amount, boolean simulate) {
         double current = stored.getOrDefault(constellation, 0d);
         double drained = Math.min(current, Math.abs(amount));
         if (!simulate && drained > 0) {
@@ -128,12 +128,12 @@ public class AstralStarlightPortStorage implements IPortStorage {
     @Override
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         stored.clear();
-        var list = tag.getList("starlight", Tag.TAG_COMPOUND);
+        var list = tag.getListOrEmpty("starlight");
         for (int i = 0; i < list.size(); i++) {
-            var entry = list.getCompound(i);
-            var constellation = ResourceLocation.tryParse(entry.getString("constellation"));
-            if (constellation != null && entry.getDouble("amount") > 0) {
-                stored.put(constellation, entry.getDouble("amount"));
+            var entry = list.getCompoundOrEmpty(i);
+            var constellation = Identifier.tryParse(entry.getStringOr("constellation", ""));
+            if (constellation != null && entry.getDoubleOr("amount", 0.0) > 0) {
+                stored.put(constellation, entry.getDoubleOr("amount", 0.0));
             }
         }
     }

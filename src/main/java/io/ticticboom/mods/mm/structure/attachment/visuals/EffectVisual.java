@@ -8,7 +8,7 @@ import io.ticticboom.mods.mm.Ref;
 import io.ticticboom.mods.mm.structure.layout.StructureLayout;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
@@ -48,13 +48,13 @@ public class EffectVisual {
         }
     }
 
-    private final ResourceLocation fx;
+    private final Identifier fx;
     private final Map<String, Anchor> anchors;
     private final @Nullable String port;
     @Getter(lombok.AccessLevel.NONE)
     private final Map<Rotation, Resolved> resolvedCache = new EnumMap<>(Rotation.class);
 
-    public EffectVisual(ResourceLocation fx, Map<String, Anchor> anchors, @Nullable String port) {
+    public EffectVisual(Identifier fx, Map<String, Anchor> anchors, @Nullable String port) {
         this.fx = fx;
         this.anchors = anchors;
         this.port = port;
@@ -64,7 +64,7 @@ public class EffectVisual {
         if (!json.has("fx")) {
             throw new IllegalArgumentException("effect visual needs 'fx'");
         }
-        ResourceLocation fx = ResourceLocation.tryParse(json.get("fx").getAsString());
+        Identifier fx = Identifier.tryParse(json.get("fx").getAsString());
         if (fx == null) {
             throw new IllegalArgumentException("effect 'fx' is not a valid id: " + json.get("fx").getAsString());
         }
@@ -128,7 +128,7 @@ public class EffectVisual {
         return new double[]{array.get(0).getAsDouble(), array.get(1).getAsDouble(), array.get(2).getAsDouble()};
     }
 
-    public void validate(ResourceLocation structureId, StructureLayout layout) {
+    public void validate(Identifier structureId, StructureLayout layout) {
         if (port != null && !VisualRegion.isKey(layout, port)) {
             Ref.LOG.warn("Structure {}: effect port '{}' is not a key in the layout", structureId, port);
         }

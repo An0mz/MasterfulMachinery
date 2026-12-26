@@ -7,17 +7,17 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 
-@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class WorkingEffectsEvents {
 
     private WorkingEffectsEvents() {
     }
 
     @SubscribeEvent
-    public static void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((ResourceManagerReloadListener) resourceManager -> WorkingEffectsConfig.reload());
-        event.registerReloadListener((ResourceManagerReloadListener) FxManager::reload);
+    public static void onRegisterReloadListeners(AddClientReloadListenersEvent event) {
+        event.addListener(Ref.id("working_effects"), (ResourceManagerReloadListener) resourceManager -> WorkingEffectsConfig.reload());
+        event.addListener(Ref.id("fx"), (ResourceManagerReloadListener) FxManager::reload);
     }
 }

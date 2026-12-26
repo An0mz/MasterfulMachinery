@@ -4,13 +4,10 @@ package io.ticticboom.mods.mm.util;
 
 
 import net.minecraft.client.Minecraft;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import org.lwjgl.opengl.GL11;
 
 import static org.lwjgl.opengl.GL11.*;
 
-@OnlyIn(Dist.CLIENT)
 public class GLScissor {
     public static void enable(int x, int y, int width, int height) {
         var mw = Minecraft.getInstance().getWindow();

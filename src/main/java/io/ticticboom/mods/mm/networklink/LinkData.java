@@ -1,11 +1,12 @@
 package io.ticticboom.mods.mm.networklink;
 
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -15,7 +16,7 @@ public record LinkData(UUID owner, String ownerName, NetworkPos network) {
 
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
-        tag.putUUID("Owner", owner);
+        tag.store("Owner", UUIDUtil.CODEC, owner);
         tag.putString("OwnerName", ownerName);
         tag.put("Network", network.save());
         return tag;
@@ -23,18 +24,19 @@ public record LinkData(UUID owner, String ownerName, NetworkPos network) {
 
     @Nullable
     public static LinkData load(CompoundTag tag) {
-        NetworkPos network = NetworkPos.load(tag.getCompound("Network"));
-        if (!tag.hasUUID("Owner") || network == null) {
+        NetworkPos network = NetworkPos.load(tag.getCompoundOrEmpty("Network"));
+        var owner = tag.read("Owner", UUIDUtil.CODEC).orElse(null);
+        if (owner == null || network == null) {
             return null;
         }
-        return new LinkData(tag.getUUID("Owner"), tag.getString("OwnerName"), network);
+        return new LinkData(owner, tag.getStringOr("OwnerName", ""), network);
     }
 
     public record NetworkPos(ResourceKey<Level> dimension, BlockPos pos, @Nullable Direction face) {
 
         public CompoundTag save() {
             CompoundTag tag = new CompoundTag();
-            tag.putString("Dim", dimension.location().toString());
+            tag.putString("Dim", dimension.identifier().toString());
             tag.putLong("Pos", pos.asLong());
             tag.putInt("Face", face == null ? -1 : face.get3DDataValue());
             return tag;
@@ -42,12 +44,12 @@ public record LinkData(UUID owner, String ownerName, NetworkPos network) {
 
         @Nullable
         public static NetworkPos load(CompoundTag tag) {
-            ResourceLocation dim = ResourceLocation.tryParse(tag.getString("Dim"));
+            Identifier dim = Identifier.tryParse(tag.getStringOr("Dim", ""));
             if (dim == null || !tag.contains("Pos")) {
                 return null;
             }
-            int face = tag.getInt("Face");
-            return new NetworkPos(ResourceKey.create(Registries.DIMENSION, dim), BlockPos.of(tag.getLong("Pos")),
+            int face = tag.getIntOr("Face", 0);
+            return new NetworkPos(ResourceKey.create(Registries.DIMENSION, dim), BlockPos.of(tag.getLongOr("Pos", 0L)),
                     face < 0 ? null : Direction.from3DDataValue(face));
         }
     }
