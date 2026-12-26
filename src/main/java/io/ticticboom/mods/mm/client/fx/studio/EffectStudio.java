@@ -28,20 +28,27 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 @EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.GAME)
 public final class EffectStudio {
     private static final int SEARCH_CHUNKS = 6;
+    private static final String SHARE = "MMFX1:";
+    private static final int SHARE_LIMIT = 1 << 20;
 
     @Nullable
     static Session session;
@@ -62,7 +69,7 @@ public final class EffectStudio {
         final List<JsonObject> effects;
         int selected = -1;
         boolean idle;
-        int tab;
+        int layer = -1;
         int sliderMode;
         boolean collapsed;
         boolean open;
@@ -302,6 +309,45 @@ public final class EffectStudio {
         } catch (Exception e) {
             Ref.LOG.error("Effect Studio: could not rename preset {} to {}", from, to, e);
             return false;
+        }
+    }
+
+    @Nullable
+    static String share(JsonObject json) {
+        try {
+            var bytes = new ByteArrayOutputStream();
+            try (var zip = new GZIPOutputStream(bytes)) {
+                zip.write(json.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            return SHARE + Base64.getEncoder().encodeToString(bytes.toByteArray());
+        } catch (Exception e) {
+            Ref.LOG.error("Effect Studio: could not copy an effect", e);
+            return null;
+        }
+    }
+
+    @Nullable
+    static JsonObject unshare(String text) {
+        String value = text.replaceAll("[\\s`]+", text.contains(SHARE) ? "" : " ").trim();
+        try {
+            if (value.startsWith(SHARE)) {
+                try (var zip = new GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(value.substring(SHARE.length()))))) {
+                    byte[] bytes = zip.readNBytes(SHARE_LIMIT + 1);
+                    if (bytes.length > SHARE_LIMIT) {
+                        return null;
+                    }
+                    value = new String(bytes, StandardCharsets.UTF_8);
+                }
+            }
+            JsonObject json = JsonParser.parseString(value).getAsJsonObject();
+            if (json.getAsJsonArray("layers").isEmpty()) {
+                return null;
+            }
+            json.getAsJsonArray("layers").forEach(JsonElement::getAsJsonObject);
+            FxDefinition.parse(ResourceLocation.fromNamespaceAndPath(Ref.ID, "shared"), json);
+            return json;
+        } catch (Exception e) {
+            return null;
         }
     }
 

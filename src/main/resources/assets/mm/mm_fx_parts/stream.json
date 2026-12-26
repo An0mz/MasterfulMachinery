@@ -1,0 +1,16 @@
+{
+  "layers": [
+    {
+      "type": "stream",
+      "from": "spot",
+      "to": "floor",
+      "texture": "mm:textures/fx/liquid_flow.png",
+      "color": "#4a8ae8",
+      "alpha": {
+        "idle": 0,
+        "working": 0.925
+      },
+      "name": "Stream"
+    }
+  ]
+}
