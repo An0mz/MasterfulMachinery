@@ -57,7 +57,7 @@
       "texture": "mm:textures/fx/glow_face.png",
       "color": "#ffa040",
       "alpha": {
-        "idle": 0.08,
+        "idle": 0,
         "working": 0.45
       },
       "flicker": 0.25,
