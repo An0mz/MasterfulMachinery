@@ -252,6 +252,10 @@ public final class StreamLayer implements FxLayer {
                     continue;
                 }
                 FxColumn c = track.column;
+                double margin = radius * 6 + sway * 2 + 0.25;
+                if (ctx.behind(c.x, c.top, c.z, margin) && ctx.behind(c.x, c.top - c.fall, c.z, margin)) {
+                    continue;
+                }
                 if (track.cachedSegments != segments) {
                     track.cachedSegments = segments;
                     for (int k = 0; k <= segments; k++) {
@@ -315,7 +319,7 @@ public final class StreamLayer implements FxLayer {
                         double nx = (c0 + c1) * 0.5;
                         double nz = (s0 + s1) * 0.5;
                         int col = sideColor[s];
-                        FxMesh.quad(vc, ctx.pose,
+                        FxMesh.hull(vc, ctx,
                                 track.px[k] + c0 * r0, track.py[k], track.pz[k] + s0 * r0, u0, va,
                                 track.px[k + 1] + c0 * r1, track.py[k + 1], track.pz[k + 1] + s0 * r1, u0, vb,
                                 track.px[k + 1] + c1 * r1, track.py[k + 1], track.pz[k + 1] + s1 * r1, u1, vb,

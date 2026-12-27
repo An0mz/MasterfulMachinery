@@ -329,6 +329,9 @@ public final class GlowLayer implements FxLayer {
                 if (skip.length > 0 && FxSkip.has(skip, p / 3)) {
                     continue;
                 }
+                if (ctx.behind(points[p], points[p + 1], points[p + 2], s * (1 + Math.abs(pulse)) * 1.5)) {
+                    continue;
+                }
                 double phase = FxNoise.hash(p, seed) * Math.PI * 2;
                 int a = strength(ctx, phase, seed + p);
                 if (a < 2) {

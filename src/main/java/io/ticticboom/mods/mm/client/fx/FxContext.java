@@ -43,6 +43,10 @@ public final class FxContext {
     public MultiBufferSource buffers;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
+    public boolean behind(double x, double y, double z, double margin) {
+        return (x - cameraX) * lookX + (y - cameraY) * lookY + (z - cameraZ) * lookZ < -margin;
+    }
+
     public int light(double x, double y, double z) {
         if (fullBright) {
             return LightCoordsUtil.FULL_BRIGHT;

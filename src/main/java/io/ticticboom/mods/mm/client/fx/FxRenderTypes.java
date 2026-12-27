@@ -68,7 +68,7 @@ public final class FxRenderTypes {
 
     public static RenderType additive(Identifier texture) {
         return GLOWING.computeIfAbsent(texture, t -> RenderType.create("mm_fx_additive",
-                RenderSetup.builder(ADDITIVE).withTexture("Sampler0", t).sortOnUpload().createRenderSetup()));
+                RenderSetup.builder(ADDITIVE).withTexture("Sampler0", t).createRenderSetup()));
     }
 
     public static RenderType translucent(Identifier texture) {
@@ -86,7 +86,7 @@ public final class FxRenderTypes {
             return SMOOTH_GLOWING.computeIfAbsent(texture, t -> RenderType.create("mm_fx_soft_additive",
                     RenderSetup.builder(ADDITIVE)
                             .withTexture("Sampler0", t, () -> RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR))
-                            .sortOnUpload().createRenderSetup()));
+                            .createRenderSetup()));
         }
         return SMOOTH.computeIfAbsent(texture, t -> RenderType.create("mm_fx_soft",
                 RenderSetup.builder(SOFT)

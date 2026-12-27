@@ -144,7 +144,7 @@ public final class DripLayer implements FxLayer {
                         vc = ctx.buffers.getBuffer(renderType);
                     }
                 }
-                FxMesh.lathe(vc, ctx.pose, c.x, c.top - 0.002, c.z, radius, dy, 5, sides, col, glow ? LightCoordsUtil.FULL_BRIGHT : c.lightAt(c.top - 0.5),
+                FxMesh.lathe(vc, ctx, c.x, c.top - 0.002, c.z, radius, dy, 5, sides, col, glow ? LightCoordsUtil.FULL_BRIGHT : c.lightAt(c.top - 0.5),
                         c.index * 0.25, ctx.time * 0.05, sprite);
             }
         }
