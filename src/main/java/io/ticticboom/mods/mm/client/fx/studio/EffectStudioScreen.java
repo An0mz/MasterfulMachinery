@@ -1,9 +1,5 @@
 package io.ticticboom.mods.mm.client.fx.studio;
 
-import net.minecraft.client.renderer.rendertype.RenderTypes;
-import io.ticticboom.mods.mm.client.render.LineBoxes;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -15,6 +11,7 @@ import io.ticticboom.mods.mm.client.fx.FxManager;
 import io.ticticboom.mods.mm.client.fx.FxRenderer;
 import io.ticticboom.mods.mm.client.fx.FxTurn;
 import io.ticticboom.mods.mm.client.gui.util.GuiPos;
+import io.ticticboom.mods.mm.client.render.LineBoxes;
 import io.ticticboom.mods.mm.client.structure.GuiStructureRenderer;
 import io.ticticboom.mods.mm.controller.machine.register.MachineControllerBlockEntity;
 import io.ticticboom.mods.mm.structure.StructureModel;
@@ -25,11 +22,17 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -59,7 +62,6 @@ public class EffectStudioScreen extends Screen {
     private static final Set<String> AMOUNT = Set.of("rate", "max", "chance");
     private static final Set<String> SIZE = Set.of("size", "radius", "width", "drop_size");
     private static final Set<String> SPEED = Set.of("velocity", "scroll", "speed", "start_speed", "pulse_speed", "jitter_rate", "frame_rate");
-    private static final int PANEL = 130;
     private static final Set<String> AUTO = Set.of("floor", "landing", "sky", "block", "below", "seep_top");
     private static final Set<String> FALLING = Set.of("drip", "stream", "pool", "seep");
     private static final Set<String> NOTES = Set.of("drip_working", "hidden_now");
@@ -68,7 +70,24 @@ public class EffectStudioScreen extends Screen {
     private static final java.util.regex.Pattern OWN_HEIGHT = java.util.regex.Pattern.compile(".+_spot(_\\d+)?_(floor|top)");
     private static final int[] SPOT_COLORS = {0xFF40E0FF, 0xFFFFD040, 0xFFFF60C0, 0xFF3AFF7A, 0xFFFF7A1A, 0xFFA040FF};
 
+    private static final java.util.regex.Pattern OWN_DERIVED = java.util.regex.Pattern.compile(".+_spot(_\\d+)?_(landing|sky)");
+    private static final java.util.regex.Pattern OWN_SPOT = java.util.regex.Pattern.compile(".+_spot(_\\d+)?");
+    private static final java.util.regex.Pattern OWN_BLOCKS = java.util.regex.Pattern.compile(".+_blocks(_\\d+)?");
+    private static final int LIST_TOP = 60;
+    private static final String[] GROUPS = {"beams", "glow", "liquids", "particles"};
+
     private final EffectStudio.Session session;
+    private final EffectInspector inspector;
+    private final List<Object[]> libIcons = new ArrayList<>();
+    private int panel = 130;
+    @Nullable
+    private Button effectButton;
+    @Nullable
+    private JsonObject placingJson;
+    @Nullable
+    private JsonObject placingInto;
+    @Nullable
+    private String placingName;
     private final Map<String, JsonObject> presets = EffectStudio.library("mm_fx_presets");
     private final Map<String, JsonObject> parts = EffectStudio.library("mm_fx_parts");
     private final List<String> partNames = new ArrayList<>(parts.keySet());
@@ -87,11 +106,11 @@ public class EffectStudioScreen extends Screen {
     private float partialTick;
     @Nullable
     private String placing;
-    private int colorsY;
     private double pressX;
     private double pressY;
     private long lastFrame;
     private final List<int[]> dots = new ArrayList<>();
+    private final Map<String, String> autoKinds = new HashMap<>();
     private final Set<String> undersides = new HashSet<>();
     @Nullable
     private BlockHitResult hover;
@@ -103,9 +122,6 @@ public class EffectStudioScreen extends Screen {
     @Nullable
     private String adding;
     private final List<String> spots = new ArrayList<>();
-    private int spotsY;
-    private int spotScroll;
-    private int spotScrollMax;
     private static final String MINE = "my/";
     private static final String PART = "part/";
     private boolean dragFromLibrary;
@@ -117,6 +133,9 @@ public class EffectStudioScreen extends Screen {
     private int libVisible = 1;
     private boolean libDrag;
     private boolean worldReady;
+    @Nullable
+    private Component notice;
+    private long noticeUntil;
     @Nullable
     private String newSpot;
     private int newSpotLayer = -1;
@@ -213,6 +232,7 @@ public class EffectStudioScreen extends Screen {
     public EffectStudioScreen(EffectStudio.Session session) {
         super(Component.translatable("gui.mm.effect_studio.title"));
         this.session = session;
+        this.inspector = new EffectInspector(this, session);
     }
 
     @Override
@@ -223,6 +243,9 @@ public class EffectStudioScreen extends Screen {
             return;
         }
         session.open = true;
+        panel = Math.max(130, Math.min(180, width / 4));
+        libIcons.clear();
+        inspector.clear(width, height);
         dots.clear();
         spots.clear();
         rowLabels.clear();
@@ -236,7 +259,7 @@ public class EffectStudioScreen extends Screen {
             view.setOverlay(this::renderEffects);
             view.setStudio(true);
         }
-        viewport = session.collapsed ? GuiPos.of(6, 20, width - 12, height - 52) : GuiPos.of(PANEL + 12, 20, width - PANEL * 2 - 24, height - 52);
+        viewport = session.collapsed ? GuiPos.of(6, 20, width - 12, height - 52) : GuiPos.of(panel + 12, 20, width - panel * 2 - 24, height - 52);
 
         if (!session.collapsed) {
             buildLibrary();
@@ -262,7 +285,7 @@ public class EffectStudioScreen extends Screen {
             facePicking = false;
             centreFaces.clear();
         }
-        if (pickingPort && (placing != null || adding != null || pickingBlocks != null || facePicking || selectedId() == null || session.tab != 1)) {
+        if (pickingPort && (placing != null || adding != null || pickingBlocks != null || facePicking || selectedId() == null || session.layer >= 0)) {
             pickingPort = false;
         }
         if (pickingBlocks != null && (selectedId() == null || session.selected != pickingFor || !glowAnchors(base(selectedId())).contains(pickingBlocks))) {
@@ -273,26 +296,31 @@ public class EffectStudioScreen extends Screen {
         }
 
         int by = height - 26;
-        addRenderableWidget(Button.builder(Component.translatable(session.idle ? "gui.mm.effect_studio.idle" : "gui.mm.effect_studio.working"), b -> {
-            session.idle = !session.idle;
-            b.setMessage(Component.translatable(session.idle ? "gui.mm.effect_studio.idle" : "gui.mm.effect_studio.working"));
-        }).bounds(viewport.x(), by, 90, 20).build());
+        for (int state = 0; state < 2; state++) {
+            boolean idle = state == 0;
+            Button button = addRenderableWidget(Button.builder(Component.translatable(idle ? "gui.mm.effect_studio.mode.idle" : "gui.mm.effect_studio.mode.working"), b -> {
+                session.idle = idle;
+                rebuildWidgets();
+            }).tooltip(Tooltip.create(Component.translatable(idle ? "gui.mm.effect_studio.mode.idle_tip" : "gui.mm.effect_studio.mode.working_tip")))
+                    .bounds(viewport.x() + viewport.w() / 2 + (idle ? -62 : 2), 2, 60, 16).build());
+            button.active = session.idle != idle;
+        }
         addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.save"), b -> {
             boolean ok = EffectStudio.save(session);
-            minecraft.player.sendOverlayMessage(Component.translatable(ok ? "gui.mm.effect_studio.saved" : "gui.mm.effect_studio.save_failed"));
-        }).bounds(viewport.x() + 94, by, 60, 20).build());
+            toast(ok ? "saved" : "save_failed");
+        }).bounds(viewport.x(), by, 40, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.close"), b -> onClose())
-                .bounds(viewport.x() + 158, by, 60, 20).build());
+                .bounds(viewport.x() + 42, by, 40, 20).build());
         undoButton = addRenderableWidget(Button.builder(Component.literal("\u21B6"), b -> undo())
                 .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.undo")))
-                .bounds(viewport.x() + 222, by, 20, 20).build());
+                .bounds(viewport.x() + 84, by, 18, 20).build());
         redoButton = addRenderableWidget(Button.builder(Component.literal("\u21B7"), b -> redo())
                 .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.redo")))
-                .bounds(viewport.x() + 244, by, 20, 20).build());
+                .bounds(viewport.x() + 104, by, 18, 20).build());
         updateHistoryButtons();
         addRenderableWidget(Button.builder(Component.literal(session.collapsed ? "\u21D4" : "\u21D5"), b -> togglePanels())
                 .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.hide_panels")))
-                .bounds(viewport.x() + 268, by, 20, 20).build());
+                .bounds(viewport.x() + 124, by, 18, 20).build());
         centreButton = addWidget(Button.builder(Component.translatable("gui.mm.effect_studio.centre"), b -> centreSelected())
                 .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.centre_tip")))
                 .bounds(viewport.x() + 158, viewport.y() + viewport.h() - 21, 54, 18).build());
@@ -350,9 +378,39 @@ public class EffectStudioScreen extends Screen {
         return needle.isEmpty() || name.replace('_', ' ').toLowerCase(java.util.Locale.ROOT).contains(needle);
     }
 
+    private static int group(JsonObject fx) {
+        for (JsonElement element : fx.getAsJsonArray("layers")) {
+            return switch (element.getAsJsonObject().has("type") ? element.getAsJsonObject().get("type").getAsString() : "") {
+                case "beam" -> 0;
+                case "glow" -> 1;
+                case "emitter" -> 3;
+                default -> 2;
+            };
+        }
+        return 2;
+    }
+
+    private static String partLabel(String name) {
+        String key = "gui.mm.effect_studio.part." + name;
+        return I18n.exists(key) ? I18n.get(key) : pretty(name);
+    }
+
+    private static String partTip(String name) {
+        String key = "gui.mm.effect_studio.part." + name + ".tip";
+        return I18n.exists(key) ? I18n.get(key) : "";
+    }
+
+    private void header(List<java.util.function.IntConsumer> rows, int px, String key) {
+        rows.add(ry -> rowLabels.add(new Object[]{px, ry + 4, Component.translatable("gui.mm.effect_studio.library." + key).getString(), 0xFFFFE080}));
+    }
+
     private void buildLibrary() {
         int px = 6;
-        searchBox = new EditBox(font, px, 20, PANEL, 16, Component.empty());
+        addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.new_effect"), b -> newEffect())
+                .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.new_effect.tip"))).bounds(px, 20, panel - 44, 16).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.paste"), b -> pasteShared())
+                .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.paste.tip"))).bounds(px + panel - 42, 20, 42, 16).build());
+        searchBox = new EditBox(font, px, 40, panel, 16, Component.empty());
         searchBox.setMaxLength(40);
         searchBox.setValue(search);
         searchBox.setHint(Component.translatable("gui.mm.effect_studio.library.search").withStyle(ChatFormatting.DARK_GRAY));
@@ -363,15 +421,34 @@ public class EffectStudioScreen extends Screen {
             setFocused(searchBox);
         });
         addRenderableWidget(searchBox);
-        int top = 42;
         var rows = new ArrayList<java.util.function.IntConsumer>();
-        rows.add(ry -> rowLabels.add(new Object[]{px, ry + 3, Component.translatable("gui.mm.effect_studio.library.builtin").getString(), 0xFFA0A0A0}));
-        for (String name : presets.keySet()) {
-            if (matches(name)) {
-                rows.add(ry -> smallButton(px, ry, PANEL, Component.literal(font.plainSubstrByWidth(pretty(name), PANEL - 8)), null, () -> startPlacing(name)));
+        for (int g = 0; g < GROUPS.length; g++) {
+            boolean titled = false;
+            for (String name : partNames) {
+                if (group(parts.get(name)) != g || !matches(name) && !matches(partLabel(name))) {
+                    continue;
+                }
+                if (!titled) {
+                    titled = true;
+                    header(rows, px, GROUPS[g]);
+                }
+                rows.add(ry -> partRow(px, ry, name));
             }
         }
-        rows.add(ry -> rowLabels.add(new Object[]{px, ry + 3, Component.translatable("gui.mm.effect_studio.library.mine").getString(), 0xFFA0A0A0}));
+        boolean titled = false;
+        for (String name : presets.keySet()) {
+            if (matches(name)) {
+                if (!titled) {
+                    titled = true;
+                    header(rows, px, "builtin");
+                }
+                rows.add(ry -> {
+                    libIcons.add(new Object[]{px, ry, presets.get(name)});
+                    smallButton(px + 16, ry, panel - 16, Component.literal(font.plainSubstrByWidth(pretty(name), panel - 24)), null, () -> startPlacing(name));
+                });
+            }
+        }
+        header(rows, px, "mine");
         int before = rows.size();
         for (String name : mine.keySet()) {
             if (!matches(name)) {
@@ -379,23 +456,24 @@ public class EffectStudioScreen extends Screen {
             }
             rows.add(ry -> {
                 if (name.equals(renaming)) {
-                    renameBox = new EditBox(font, px, ry, PANEL - 16, 14, Component.empty());
+                    renameBox = new EditBox(font, px, ry, panel - 16, 14, Component.empty());
                     renameBox.setMaxLength(48);
                     renameBox.setValue(renameText);
                     renameBox.setResponder(value -> renameText = value);
                     addRenderableWidget(renameBox);
-                    smallButton(px + PANEL - 14, ry, 14, Component.literal("\u2713"), null, this::applyRename);
+                    smallButton(px + panel - 14, ry, 14, Component.literal("\u2713"), null, this::applyRename);
                     focusLater = renameBox;
                     return;
                 }
-                smallButton(px, ry, PANEL - 32, Component.literal(font.plainSubstrByWidth(pretty(name), PANEL - 40)), null, () -> startPlacing(MINE + name));
-                smallButtonTip(px + PANEL - 30, ry, 14, Component.literal("\u270E"), "library.rename", () -> {
+                libIcons.add(new Object[]{px, ry, mine.get(name)});
+                smallButton(px + 16, ry, panel - 48, Component.literal(font.plainSubstrByWidth(pretty(name), panel - 56)), null, () -> startPlacing(MINE + name));
+                smallButtonTip(px + panel - 30, ry, 14, Component.literal("\u270E"), "library.rename", () -> {
                     renaming = name;
                     renameText = pretty(name);
                     rebuildWidgets();
                 });
                 boolean confirm = name.equals(confirmDelete);
-                smallButtonTip(px + PANEL - 14, ry, 14, Component.literal(confirm ? "?" : "x").withStyle(confirm ? ChatFormatting.RED : ChatFormatting.WHITE),
+                smallButtonTip(px + panel - 14, ry, 14, Component.literal(confirm ? "?" : "x").withStyle(confirm ? ChatFormatting.RED : ChatFormatting.WHITE),
                         confirm ? "library.confirm" : "library.delete", () -> {
                             if (name.equals(deleteArmed)) {
                                 EffectStudio.deleteUserPreset(name);
@@ -410,42 +488,140 @@ public class EffectStudioScreen extends Screen {
             });
         }
         if (rows.size() == before) {
-            rows.add(ry -> rowLabels.add(new Object[]{px + 4, ry + 3, Component.translatable("gui.mm.effect_studio.library.none").getString(), 0xFF707070}));
+            rows.add(ry -> rowLabels.add(new Object[]{px + 4, ry + 3, Component.translatable("gui.mm.effect_studio.library.none").getString(), 0xFF909090}));
         }
-        rows.add(ry -> rowLabels.add(new Object[]{px, ry + 3, Component.translatable("gui.mm.effect_studio.library.parts").getString(), 0xFFA0A0A0}));
-        for (String name : partNames) {
-            if (!matches(name)) {
-                continue;
-            }
-            boolean standalone = anchored(parts.get(name));
-            rows.add(ry -> {
-                boolean canAdd = selectedId() != null;
-                if (!standalone) {
-                    Button only = addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(pretty(name), PANEL - 8)), b -> {
-                                if (selectedId() != null) {
-                                    addPart(selectedId(), name);
-                                }
-                                setFocused(null);
-                            })
-                            .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.library.add_only")))
-                            .bounds(px, ry, PANEL, 14).build());
-                    only.active = canAdd;
-                    return;
-                }
-                smallButton(px, ry, canAdd ? PANEL - 16 : PANEL, Component.literal(font.plainSubstrByWidth(pretty(name), PANEL - 24)), null,
-                        () -> startPlacing(PART + name));
-                if (canAdd) {
-                    smallButtonTip(px + PANEL - 14, ry, 14, Component.literal("+"), "library.add_part", () -> addPart(selectedId(), name));
-                }
-            });
-        }
-        int visible = Math.max(1, (height - 8 - top) / 16);
+        int visible = Math.max(1, (height - 8 - LIST_TOP) / 16);
         libVisible = visible;
         libScrollMax = Math.max(0, rows.size() - visible);
         libScroll = Math.max(0, Math.min(libScroll, libScrollMax));
         for (int r = libScroll; r < rows.size() && r < libScroll + visible; r++) {
-            rows.get(r).accept(top + (r - libScroll) * 16);
+            rows.get(r).accept(LIST_TOP + (r - libScroll) * 16);
         }
+    }
+
+    private void partRow(int px, int ry, String name) {
+        boolean standalone = anchored(parts.get(name));
+        boolean canAdd = selectedId() != null;
+        libIcons.add(new Object[]{px, ry, parts.get(name)});
+        int w = standalone && canAdd ? panel - 32 : panel - 16;
+        Button button = addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(partLabel(name), w - 6)), b -> {
+                    if (standalone) {
+                        startPlacing(PART + name);
+                    } else {
+                        startAdding(name);
+                    }
+                    setFocused(null);
+                })
+                .tooltip(Tooltip.create(standalone ? Component.literal(partTip(name)) : Component.translatable("gui.mm.effect_studio.library.add_only")))
+                .bounds(px + 16, ry, w, 14).build());
+        button.active = standalone || canAdd;
+        if (standalone && canAdd) {
+            smallButtonTip(px + panel - 14, ry, 14, Component.literal("+"), "library.add_part", () -> {
+                startAdding(name);
+                setFocused(null);
+            });
+        }
+    }
+
+    private List<EffectInspector.Choice> partChoices(boolean alone) {
+        var result = new ArrayList<EffectInspector.Choice>();
+        for (String name : pieceNames(alone)) {
+            result.add(new EffectInspector.Choice(partLabel(name), partTip(name), parts.get(name)));
+        }
+        return result;
+    }
+
+    private List<String> pieceNames(boolean alone) {
+        var result = new ArrayList<String>();
+        for (int g = 0; g < GROUPS.length; g++) {
+            for (String name : partNames) {
+                if (group(parts.get(name)) == g && (!alone || anchored(parts.get(name)))) {
+                    result.add(name);
+                }
+            }
+        }
+        return result;
+    }
+
+    private void newEffect() {
+        List<String> names = pieceNames(true);
+        inspector.choose(I18n.get("gui.mm.effect_studio.new_effect.title"), I18n.get("gui.mm.effect_studio.new_effect.name"), partChoices(true), i -> {
+            startPlacing(PART + names.get(i));
+            placingName = inspector.chosenName();
+        });
+    }
+
+    void choosePiece() {
+        List<String> names = pieceNames(false);
+        inspector.choose(I18n.get("gui.mm.effect_studio.add_piece.title"), null, partChoices(false), i -> startAdding(names.get(i)));
+    }
+
+    private void startAdding(String name) {
+        Identifier id = selectedId();
+        if (id == null || !parts.containsKey(name)) {
+            return;
+        }
+        if (!anchored(parts.get(name))) {
+            JsonObject fx = base(id);
+            JsonArray present = fx != null && fx.has("layers") ? fx.getAsJsonArray("layers") : new JsonArray();
+            String wanted = parts.get(name).getAsJsonArray("layers").get(0).getAsJsonObject().get("type").getAsString();
+            for (int i = 0; i < present.size(); i++) {
+                JsonObject layer = present.get(i).getAsJsonObject();
+                if (layer.has("type") && wanted.equals(layer.get("type").getAsString())) {
+                    session.layer = i;
+                    toast("piece.exists");
+                    rebuildWidgets();
+                    return;
+                }
+            }
+            int before = present.size();
+            addPart(id, name);
+            session.layer = before;
+            rebuildWidgets();
+            return;
+        }
+        startPlacing(PART + name, session.effects.get(session.selected));
+        rebuildWidgets();
+    }
+
+    private void toast(String key, Object... args) {
+        minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio." + key, args));
+        notice = Component.translatable("gui.mm.effect_studio." + key, args);
+        noticeUntil = System.currentTimeMillis() + 4000;
+    }
+
+    private void copyShared(Identifier id) {
+        JsonObject json = session.edited.getOrDefault(id, FxManager.source(id));
+        String text = json == null ? null : EffectStudio.share(json);
+        if (text == null) {
+            toast("share.failed");
+            return;
+        }
+        minecraft.keyboardHandler.setClipboard(text);
+        toast("share.copied");
+    }
+
+    private void pasteShared() {
+        JsonObject json = EffectStudio.unshare(minecraft.keyboardHandler.getClipboard());
+        if (json == null) {
+            toast("paste.failed");
+            return;
+        }
+        String wanted = EffectStudio.presetName(json.has("name") && json.get("name").isJsonPrimitive() ? json.get("name").getAsString() : "");
+        String name = wanted.isEmpty() ? "shared_effect" : wanted;
+        String free = name;
+        for (int n = 2; mine.containsKey(free); n++) {
+            free = name.substring(0, Math.min(name.length(), 44)) + "_" + n;
+        }
+        json.addProperty("name", free);
+        if (!EffectStudio.saveUserPreset(free, json)) {
+            toast("preset_failed");
+            return;
+        }
+        mine = EffectStudio.userPresets();
+        startPlacing(MINE + free);
+        toast("paste.done", pretty(free));
+        rebuildWidgets();
     }
 
     private void cancelPlacing(String key) {
@@ -470,7 +646,7 @@ public class EffectStudioScreen extends Screen {
                 cancelPlacing(MINE + renaming);
                 mine = EffectStudio.userPresets();
             } else {
-                minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.preset_failed"));
+                toast("preset_failed");
             }
         }
         renaming = null;
@@ -493,9 +669,9 @@ public class EffectStudioScreen extends Screen {
         if (EffectStudio.saveUserPreset(name, json)) {
             cancelPlacing(MINE + name);
             mine = EffectStudio.userPresets();
-            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.preset_saved", pretty(name)));
+            toast("preset_saved", pretty(name));
         } else {
-            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.preset_failed"));
+            toast("preset_failed");
         }
         saving = false;
         rebuildWidgets();
@@ -503,15 +679,15 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void buildInspector() {
-        int px = width - PANEL - 6;
+        int px = width - panel - 6;
         Identifier id = selectedId();
         String current = id != null ? label(session.effects.get(session.selected))
                 : Component.translatable(session.effects.isEmpty() ? "gui.mm.effect_studio.dropdown.none" : "gui.mm.effect_studio.dropdown.pick",
                 session.effects.size()).getString();
-        addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(current, PANEL - 20) + " \u25BC"), b -> {
+        effectButton = addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(current, panel - 20) + " \u25BC"), b -> {
             dropdown = !session.effects.isEmpty() && !dropdown;
             dropScroll = Math.max(0, session.selected - 3);
-        }).bounds(px, 20, PANEL, 18).build());
+        }).bounds(px, 20, panel, 18).build());
         if (saving && savingFor != session.selected) {
             saving = false;
             presetNameBox = null;
@@ -522,12 +698,12 @@ public class EffectStudioScreen extends Screen {
         }
         if (saving) {
             String suggested = presetNameBox != null ? presetNameBox.getValue() : EffectStudio.presetName(label(session.effects.get(session.selected)));
-            presetNameBox = new EditBox(font, px, 41, PANEL - 46, 16, Component.empty());
+            presetNameBox = new EditBox(font, px, 41, panel - 46, 16, Component.empty());
             presetNameBox.setMaxLength(48);
             presetNameBox.setValue(suggested);
             presetNameBox.setHint(Component.translatable("gui.mm.effect_studio.preset_name").withStyle(ChatFormatting.DARK_GRAY));
             addRenderableWidget(presetNameBox);
-            Button saveButton = addRenderableWidget(Button.builder(Component.empty(), b -> savePreset()).bounds(px + PANEL - 44, 40, 44, 18).build());
+            Button saveButton = addRenderableWidget(Button.builder(Component.empty(), b -> savePreset()).bounds(px + panel - 44, 40, 44, 18).build());
             java.util.function.Consumer<String> label = value -> saveButton.setMessage(Component.translatable(
                     mine.containsKey(EffectStudio.presetName(value)) ? "gui.mm.effect_studio.preset_replace" : "gui.mm.effect_studio.preset_save"));
             label.accept(suggested);
@@ -541,207 +717,173 @@ public class EffectStudioScreen extends Screen {
                 saving = true;
                 savingFor = session.selected;
                 rebuildWidgets();
-            }).bounds(px, 40, PANEL - 48, 18).build());
+            }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.save_preset.tip"))).bounds(px, 40, panel - 84, 18).build());
+            addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.share"), b -> copyShared(id))
+                    .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.share.tip")))
+                    .bounds(px + panel - 82, 40, 36, 18).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.duplicate"), b -> duplicate(id))
                     .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.duplicate_tip")))
-                    .bounds(px + PANEL - 46, 40, 22, 18).build());
+                    .bounds(px + panel - 44, 40, 22, 18).build());
             addRenderableWidget(Button.builder(Component.literal("\u2715"), b -> {
                 remember();
                 session.edited.remove(id);
                 session.effects.remove(session.selected);
                 session.selected = -1;
+                session.layer = -1;
                 session.dirty = true;
                 rebuildWidgets();
             }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.remove_tip")))
-                    .bounds(px + PANEL - 22, 40, 22, 18).build());
+                    .bounds(px + panel - 20, 40, 20, 18).build());
         }
-        String[] tabs = {"spots", "layers", "look"};
-        int tabWidth = (PANEL - 4) / 3;
-        for (int t = 0; t < tabs.length; t++) {
-            int index = t;
-            Button tab = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.tab." + tabs[t]), b -> {
-                session.tab = index;
-                rebuildWidgets();
-            }).bounds(px + t * (tabWidth + 2), 62, tabWidth, 16).build());
-            tab.active = session.tab != t;
+        inspector.build(id, px, panel, 62);
+    }
+
+    void refresh() {
+        rebuildWidgets();
+    }
+
+    void refocusSearch() {
+        rebuildWidgets();
+        if (inspector.searchBox != null) {
+            setFocused(inspector.searchBox);
         }
-        int y = 84;
-        if (session.tab == 0) {
-            spotsY = y;
-            buildSpotRows(px, y);
-        } else if (session.tab == 1) {
-            JsonObject base = base(id);
-            if (base != null && base.has("layers")) {
-                JsonArray layers = base.getAsJsonArray("layers");
-                int live = 0;
-                for (int i = 0; i < layers.size(); i++) {
-                    JsonObject layer = layers.get(i).getAsJsonObject();
-                    boolean off = layer.has("off") && layer.get("off").getAsBoolean();
-                    if (!off) {
-                        dots.add(new int[]{px + (i % 2) * 66, y + (i / 2) * 18, live++});
-                    }
-                    String name = layer.has("name") ? layer.get("name").getAsString() : pretty(layer.has("type") ? layer.get("type").getAsString() : "?");
-                    addRenderableWidget(Button.builder(Component.literal(name).withStyle(off ? ChatFormatting.DARK_GRAY : ChatFormatting.GREEN), b -> {
-                        remember();
-                        setOff(layer, !off);
-                        if (!rescale(id)) {
-                            setOff(layer, off);
-                            rescale(id);
-                        }
-                        rebuildWidgets();
-                    }).bounds(px + (i % 2) * 66, y + (i / 2) * 18, 64, 16).build());
-                }
-                y += (layers.size() + 1) / 2 * 18 + 6;
-            }
-            addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.advanced"), b -> {
-                remember();
-                session.originals.remove(id);
-                session.sliders.remove(id);
-                session.colors.remove(id);
-                minecraft.setScreen(new EffectLayersScreen(session, this, id));
-            }).bounds(px, y, PANEL, 18).build());
-            buildFluid(px, y + 24, id);
-        } else {
-            double[] values = sliderValues(id);
-            String[] modes = {"both", "idle", "working"};
-            int modeWidth = (PANEL - 4) / 3;
-            for (int m = 0; m < 3; m++) {
-                int mode = m;
-                Button modeButton = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.mode." + modes[m]), b -> {
-                    session.sliderMode = mode;
+    }
+
+    <T extends AbstractWidget> T put(T widget) {
+        return addRenderableWidget(widget);
+    }
+
+    void dot(int x, int y, int live, int hoverX, int hoverW) {
+        dots.add(new int[]{x, y, live, hoverX, hoverW});
+    }
+
+    void wholeRows(List<EffectInspector.Row> rows, int px, int w) {
+        Identifier id = selectedId();
+        boolean both = session.sliderMode == 0;
+        rows.add(new EffectInspector.Row(17, y -> addRenderableWidget(Button.builder(Component.translatable(both ? "gui.mm.effect_studio.whole.both"
+                        : session.idle ? "gui.mm.effect_studio.whole.idle" : "gui.mm.effect_studio.whole.working"), b -> {
+                    session.sliderMode = both ? 1 : 0;
                     rebuildWidgets();
-                }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.mode." + modes[m] + "_tip")))
-                        .bounds(px + m * (modeWidth + 2), y, modeWidth, 14).build());
-                modeButton.active = session.sliderMode != m;
-            }
-            y += 18;
-            String[] names = {"amount", "size", "speed"};
-            int count = session.sliderMode == 0 ? 3 : 2;
-            for (int i = 0; i < count; i++) {
-                addRenderableWidget(new Slider(px, y, names[i], id, values, session.sliderMode * 3 + i));
-                y += 22;
-            }
-            if (count == 2) {
-                y += 22;
-            }
-            addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.reroll"), b -> reroll(id))
-                    .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.reroll_tip")))
-                    .bounds(px, y, PANEL, 18).build());
-            y += 22;
-            colorsY = y;
+                }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.whole.mode_tip"))).bounds(px, y, w, 14).build())));
+        String[] names = {"amount", "size", "speed"};
+        int first = both ? 0 : session.idle ? 3 : 6;
+        for (int i = 0; i < (both ? 3 : 2); i++) {
+            int index = i;
+            rows.add(new EffectInspector.Row(17, y -> addRenderableWidget(new Slider(px, y, w, names[index], id, first + index))));
+        }
+        rows.add(new EffectInspector.Row(17, y -> {
             for (int i = 0; i < COLORS.length; i++) {
                 String color = COLORS[i];
-                addRenderableWidget(Button.builder(Component.empty(), b -> {
+                addRenderableWidget(new EffectInspector.Swatch(px + 1 + i * 13, y + 1, Integer.parseInt(color.substring(1), 16), () -> {
                     remember();
                     EffectStudio.Colors last = session.colors.get(id);
-                    session.colors.put(id, new EffectStudio.Colors(session.sliderMode != 2 ? color : last == null ? null : last.idle(),
-                            session.sliderMode != 1 ? color : last == null ? null : last.working()));
+                    session.colors.put(id, new EffectStudio.Colors(both || session.idle ? color : last == null ? null : last.idle(),
+                            both || !session.idle ? color : last == null ? null : last.working()));
                     rescale(id);
-                }).bounds(px + (i % 5) * 26, y + (i / 5) * 18, 24, 16).build());
+                }));
             }
-            JsonObject turned = firstTurnable(base(id));
-            if (turned != null) {
-                addRenderableWidget(new TurnSlider(px, y + 38, (PANEL - 2) / 2, "tilt", 180, id, turned));
-                addRenderableWidget(new TurnSlider(px + PANEL / 2 + 1, y + 38, (PANEL - 2) / 2, "turn", 360, id, turned));
+        }));
+        rows.add(new EffectInspector.Row(20, y -> addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.reroll"), b -> reroll(id))
+                .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.reroll_tip"))).bounds(px, y, w, 14).build())));
+        fluidRows(rows, px, id);
+    }
+
+    void seepRows(List<EffectInspector.Row> rows, int px, int w) {
+        Identifier id = selectedId();
+        JsonObject seep = seepOf(base(id));
+        if (seep == null) {
+            return;
+        }
+        Set<String> chosen = seepFaces(seep);
+        String[] sides = {"north", "east", "south", "west"};
+        rows.add(new EffectInspector.Row(28, y -> {
+            rowLabels.add(new Object[]{px, y + 1, Component.translatable("gui.mm.effect_studio.seep.sides").getString(), 0xFFE0E0E0});
+            for (int i = 0; i < sides.length; i++) {
+                String side = sides[i];
+                boolean on = chosen != null && chosen.contains(side);
+                smallButtonTip(px + i * 22, y + 11, 20, Component.literal(side.substring(0, 1).toUpperCase(java.util.Locale.ROOT))
+                        .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.GRAY), "seep." + side, () -> toggleSeepFace(id, side, -1));
             }
-            JsonObject seep = firstSeep(base(id));
-            if (seep != null) {
-                int sy = y + (turned == null ? 42 : 62);
-                rowLabels.add(new Object[]{px, sy, Component.translatable("gui.mm.effect_studio.seep.sides").getString(), 0xFFFFFFFF});
-                sy += 11;
-                Set<String> chosen = seepFaces(seep);
-                String[] sides = {"north", "east", "south", "west"};
-                for (int i = 0; i < sides.length; i++) {
-                    String side = sides[i];
-                    boolean on = chosen != null && chosen.contains(side);
-                    smallButtonTip(px + i * 22, sy, 20, Component.literal(side.substring(0, 1).toUpperCase(java.util.Locale.ROOT))
-                            .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.GRAY), "seep." + side, () -> toggleSeepFace(id, side, -1));
-                }
-                Button any = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.seep.any"), b -> setSeepFaces(id, null))
-                        .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.seep.any_tip")))
-                        .bounds(px + 90, sy, PANEL - 90, 14).build());
-                any.active = chosen != null || seep.has("point_faces");
-                sy += 18;
-                rowLabels.add(new Object[]{px, sy + 3, Component.translatable("gui.mm.effect_studio.seep.lines").getString(), 0xFFFFFFFF});
-                sy += 14;
-                Set<String> open = openSides(seep);
-                for (String side : sides) {
-                    if (chosen != null && !chosen.contains(side) || open != null && !open.contains(side)) {
-                        continue;
-                    }
-                    int lineCount = sideCount(seep, -1, side);
-                    rowLabels.add(new Object[]{px, sy + 3, Component.translatable("gui.mm.effect_studio.seep.side_lines", pretty(side), lineCount).getString(), 0xFFFFFFFF});
-                    Button more = addRenderableWidget(Button.builder(Component.literal("+"), b -> {
-                        setSideStreams(id, side, lineCount + 1);
-                        setFocused(null);
-                    }).bounds(px + PANEL - 30, sy, 14, 14).build());
-                    more.active = lineCount < 4;
-                    Button less = addRenderableWidget(Button.builder(Component.literal("-"), b -> {
-                        setSideStreams(id, side, lineCount - 1);
-                        setFocused(null);
-                    }).bounds(px + PANEL - 14, sy, 14, 14).build());
-                    less.active = lineCount > 1;
-                    sy += 16;
-                }
+            Button any = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.seep.any"), b -> setSeepFaces(id, null))
+                    .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.seep.any_tip")))
+                    .bounds(px + 90, y + 11, w - 90, 14).build());
+            any.active = chosen != null || seep.has("point_faces");
+        }));
+        rows.add(new EffectInspector.Row(12, y -> rowLabels.add(new Object[]{px, y + 1, Component.translatable("gui.mm.effect_studio.seep.lines").getString(), 0xFFE0E0E0})));
+        Set<String> open = openSides(seep);
+        for (String side : sides) {
+            if (chosen != null && !chosen.contains(side) || open != null && !open.contains(side)) {
+                continue;
             }
+            int lineCount = sideCount(seep, -1, side);
+            rows.add(new EffectInspector.Row(16, y -> {
+                rowLabels.add(new Object[]{px, y + 3, Component.translatable("gui.mm.effect_studio.seep.side_lines", pretty(side), lineCount).getString(), 0xFFFFFFFF});
+                Button more = addRenderableWidget(Button.builder(Component.literal("+"), b -> setSideStreams(id, side, lineCount + 1))
+                        .bounds(px + w - 30, y, 14, 14).build());
+                more.active = lineCount < 4;
+                Button less = addRenderableWidget(Button.builder(Component.literal("-"), b -> setSideStreams(id, side, lineCount - 1))
+                        .bounds(px + w - 14, y, 14, 14).build());
+                less.active = lineCount > 1;
+            }));
         }
     }
 
     private static final Set<String> LIQUID_COLOUR = Set.of("stream", "drip", "drops", "pool", "ripple", "seep", "emitter", "beam", "glow");
     private static final Set<String> LIQUID_LOOK = Set.of("stream", "drip", "drops", "pool", "ripple", "seep");
 
-    private int buildFluid(int px, int y, Identifier id) {
-        rowLabels.add(new Object[]{px, y, Component.translatable("gui.mm.effect_studio.fluid.title").getString(), 0xFFFFFFFF});
-        y += 12;
+    private void fluidRows(List<EffectInspector.Row> rows, int px, Identifier id) {
+        rows.add(new EffectInspector.Row(12, y -> rowLabels.add(new Object[]{px, y + 1, Component.translatable("gui.mm.effect_studio.fluid.title").getString(), 0xFFFFE080})));
         String port = effectPort();
-        if (pickingPort) {
-            addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid.picking"), b -> {
-                pickingPort = false;
-                rebuildWidgets();
-            }).bounds(px, y, PANEL, 16).build());
-        } else if (port == null) {
-            addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid.pick"), b -> {
-                pickingPort = true;
-                rebuildWidgets();
-            }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.fluid.pick_tip"))).bounds(px, y, PANEL, 16).build());
-        } else {
-            addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(portLabel(port), PANEL - 28)), b -> {
-                pickingPort = true;
-                rebuildWidgets();
-            }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.fluid.change_tip"))).bounds(px, y, PANEL - 22, 16).build());
-            addRenderableWidget(Button.builder(Component.literal("✕"), b -> setPort(null))
-                    .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.fluid.clear_tip"))).bounds(px + PANEL - 20, y, 20, 16).build());
-        }
-        y += 18;
+        rows.add(new EffectInspector.Row(18, y -> {
+            if (pickingPort) {
+                addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid.picking"), b -> {
+                    pickingPort = false;
+                    rebuildWidgets();
+                }).bounds(px, y, panel, 16).build());
+            } else if (port == null) {
+                addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid.pick"), b -> {
+                    pickingPort = true;
+                    rebuildWidgets();
+                }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.fluid.pick_tip"))).bounds(px, y, panel, 16).build());
+            } else {
+                addRenderableWidget(Button.builder(Component.literal(font.plainSubstrByWidth(portLabel(port), panel - 28)), b -> {
+                    pickingPort = true;
+                    rebuildWidgets();
+                }).tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.fluid.change_tip"))).bounds(px, y, panel - 22, 16).build());
+                addRenderableWidget(Button.builder(Component.literal("✕"), b -> setPort(null))
+                        .tooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio.fluid.clear_tip"))).bounds(px + panel - 20, y, 20, 16).build());
+            }
+        }));
         if (port != null) {
             FluidStack held = heldFluid(port);
-            rowLabels.add(new Object[]{px, y, held.isEmpty() ? Component.translatable("gui.mm.effect_studio.fluid.holding_none").getString()
-                    : Component.translatable("gui.mm.effect_studio.fluid.holding", held.getHoverName().getString()).getString(), 0xFFA0A0A0});
-            y += 12;
+            rows.add(new EffectInspector.Row(12, y -> rowLabels.add(new Object[]{px, y, held.isEmpty() ? Component.translatable("gui.mm.effect_studio.fluid.holding_none").getString()
+                    : Component.translatable("gui.mm.effect_studio.fluid.holding", held.getHoverName().getString()).getString(), 0xFFA0A0A0})));
         }
-        String[] keys = {"port_color", "port_texture"};
-        for (int k = 0; k < keys.length; k++) {
-            String key = keys[k];
-            int state = liquidState(id, key);
-            String name = key.equals("port_color") ? "colour" : "look";
-            String value = state == 2 ? "on" : state == 1 ? "some" : "off";
-            Button toggle = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid." + name,
-                            Component.translatable("gui.mm.effect_studio.fluid." + value)), b -> setLiquid(id, key, state != 2))
-                    .tooltip(Tooltip.create(Component.translatable(port == null ? "gui.mm.effect_studio.fluid.need_port" : "gui.mm.effect_studio.fluid." + name + "_tip")))
-                    .bounds(px + k * (PANEL / 2 + 1), y, PANEL / 2 - 1, 16).build());
-            toggle.active = port != null && state >= 0;
-        }
-        y += 18;
-        String[] modes = {"machine", "water", "lava"};
-        Button preview = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid.preview",
-                        Component.translatable("gui.mm.effect_studio.fluid.preview_" + modes[session.previewFluid % modes.length])), b -> {
-                    session.previewFluid = (session.previewFluid + 1) % modes.length;
-                    rebuildWidgets();
-                })
-                .tooltip(Tooltip.create(Component.translatable(port == null ? "gui.mm.effect_studio.fluid.need_port" : "gui.mm.effect_studio.fluid.preview_tip")))
-                .bounds(px, y, PANEL, 16).build());
-        preview.active = port != null;
-        return y + 18;
+        rows.add(new EffectInspector.Row(18, y -> {
+            String[] keys = {"port_color", "port_texture"};
+            for (int k = 0; k < keys.length; k++) {
+                String key = keys[k];
+                int state = liquidState(id, key);
+                String name = key.equals("port_color") ? "colour" : "look";
+                String value = state == 2 ? "on" : state == 1 ? "some" : "off";
+                Button toggle = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid." + name,
+                                Component.translatable("gui.mm.effect_studio.fluid." + value)), b -> setLiquid(id, key, state != 2))
+                        .tooltip(Tooltip.create(Component.translatable(port == null ? "gui.mm.effect_studio.fluid.need_port" : "gui.mm.effect_studio.fluid." + name + "_tip")))
+                        .bounds(px + k * (panel / 2 + 1), y, panel / 2 - 1, 16).build());
+                toggle.active = port != null && state >= 0;
+            }
+        }));
+        rows.add(new EffectInspector.Row(20, y -> {
+            String[] modes = {"machine", "water", "lava"};
+            Button previewed = addRenderableWidget(Button.builder(Component.translatable("gui.mm.effect_studio.fluid.preview",
+                            Component.translatable("gui.mm.effect_studio.fluid.preview_" + modes[session.previewFluid % modes.length])), b -> {
+                        session.previewFluid = (session.previewFluid + 1) % modes.length;
+                        rebuildWidgets();
+                    })
+                    .tooltip(Tooltip.create(Component.translatable(port == null ? "gui.mm.effect_studio.fluid.need_port" : "gui.mm.effect_studio.fluid.preview_tip")))
+                    .bounds(px, y, panel, 16).build());
+            previewed.active = port != null;
+        }));
     }
 
     @Nullable
@@ -794,7 +936,7 @@ public class EffectStudioScreen extends Screen {
         var be = EffectStudio.machine(session);
         if (key == null || be == null || be.getFormedRotation() == null
                 || !VisualsStructureAttachment.isFluidPort(be.getLevel(), be.getBlockPos(), model.layout(), be.getFormedRotation(), key)) {
-            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.fluid.not_port"));
+            toast("fluid.not_port");
             return;
         }
         setPort(key);
@@ -873,7 +1015,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void renderPort(PoseStack pose, MultiBufferSource buffers) {
-        if (session.tab != 1 || selectedId() == null) {
+        if (session.layer >= 0 || selectedId() == null) {
             return;
         }
         String port = effectPort();
@@ -894,48 +1036,6 @@ public class EffectStudioScreen extends Screen {
             LineBoxes.draw(pose, lines, new AABB(p.getX() - 0.02, p.getY() - 0.02, p.getZ() - 0.02, p.getX() + 1.02, p.getY() + 1.02, p.getZ() + 1.02),
                     1f, 1f, 0.33f, 1f);
         }
-    }
-
-    private static boolean turnable(JsonObject layer) {
-        String type = layer.has("type") ? layer.get("type").getAsString() : "";
-        return type.equals("emitter") || type.equals("beam") && (layer.has("tilt") || layer.has("turn")
-                || layer.has("to") && DERIVED.contains(layer.get("to").getAsString()));
-    }
-
-    @Nullable
-    private static JsonObject firstTurnable(@Nullable JsonObject fx) {
-        if (fx == null || !fx.has("layers")) {
-            return null;
-        }
-        JsonObject emitter = null;
-        for (JsonElement element : fx.getAsJsonArray("layers")) {
-            JsonObject layer = element.getAsJsonObject();
-            if (!turnable(layer)) {
-                continue;
-            }
-            if ("beam".equals(layer.get("type").getAsString())) {
-                return layer;
-            }
-            if (emitter == null) {
-                emitter = layer;
-            }
-        }
-        return emitter;
-    }
-
-    private void setTurn(Identifier id, String key, int degrees) {
-        JsonObject fx = base(id);
-        if (fx == null || !fx.has("layers")) {
-            return;
-        }
-        for (JsonElement element : fx.getAsJsonArray("layers")) {
-            JsonObject layer = element.getAsJsonObject();
-            if (!turnable(layer)) {
-                continue;
-            }
-            layer.addProperty(key, degrees);
-        }
-        rescale(id);
     }
 
     @Nullable
@@ -964,6 +1064,26 @@ public class EffectStudioScreen extends Screen {
             split.add("working", working);
         }
         layer.add("color", split);
+    }
+
+    @Nullable
+    private JsonObject chosenSeep(@Nullable JsonObject fx) {
+        if (fx == null || !fx.has("layers") || session.layer < 0 || session.layer >= fx.getAsJsonArray("layers").size()) {
+            return null;
+        }
+        JsonObject layer = fx.getAsJsonArray("layers").get(session.layer).getAsJsonObject();
+        return layer.has("type") && "seep".equals(layer.get("type").getAsString()) ? layer : null;
+    }
+
+    @Nullable
+    private JsonObject seepOf(@Nullable JsonObject fx) {
+        JsonObject chosen = chosenSeep(fx);
+        return chosen != null ? chosen : firstSeep(fx);
+    }
+
+    private boolean editsSeep(JsonObject layer, JsonObject fx) {
+        JsonObject chosen = chosenSeep(fx);
+        return chosen != null ? chosen == layer : "seep".equals(layer.has("type") ? layer.get("type").getAsString() : "");
     }
 
     @Nullable
@@ -1003,7 +1123,7 @@ public class EffectStudioScreen extends Screen {
         remember();
         for (JsonElement element : fx.getAsJsonArray("layers")) {
             JsonObject layer = element.getAsJsonObject();
-            if (!"seep".equals(layer.has("type") ? layer.get("type").getAsString() : "")) {
+            if (!editsSeep(layer, fx)) {
                 continue;
             }
             if (value == null) {
@@ -1046,7 +1166,7 @@ public class EffectStudioScreen extends Screen {
         remember();
         for (JsonElement element : fx.getAsJsonArray("layers")) {
             JsonObject layer = element.getAsJsonObject();
-            if (!"seep".equals(layer.has("type") ? layer.get("type").getAsString() : "")) {
+            if (!editsSeep(layer, fx)) {
                 continue;
             }
             JsonObject sides = layer.has("side_streams") && layer.get("side_streams").isJsonObject()
@@ -1085,7 +1205,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void cycleSideStreams(Identifier id, String side, int point) {
-        JsonObject seep = firstSeep(base(id));
+        JsonObject seep = seepOf(base(id));
         if (seep == null) {
             return;
         }
@@ -1097,10 +1217,11 @@ public class EffectStudioScreen extends Screen {
         }
         int count = sideCount(seep, point, side) % 4 + 1;
         String at = seepAt(seep);
+        JsonObject fx = base(id);
         remember();
         for (JsonElement element : base(id).getAsJsonArray("layers")) {
             JsonObject layer = element.getAsJsonObject();
-            if (!"seep".equals(layer.has("type") ? layer.get("type").getAsString() : "") || !seepAt(layer).equals(at)) {
+            if (!editsSeep(layer, fx) || !seepAt(layer).equals(at)) {
                 continue;
             }
             JsonArray perPoint = layer.has("point_streams") && layer.get("point_streams").isJsonArray() ? layer.getAsJsonArray("point_streams") : new JsonArray();
@@ -1138,7 +1259,7 @@ public class EffectStudioScreen extends Screen {
         remember();
         for (JsonElement element : fx.getAsJsonArray("layers")) {
             JsonObject layer = element.getAsJsonObject();
-            if (!"seep".equals(layer.has("type") ? layer.get("type").getAsString() : "")) {
+            if (!editsSeep(layer, fx)) {
                 continue;
             }
             layer.remove("point_faces");
@@ -1153,7 +1274,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void toggleSeepFace(Identifier id, String side, int point) {
-        JsonObject seep = firstSeep(base(id));
+        JsonObject seep = seepOf(base(id));
         if (seep == null) {
             return;
         }
@@ -1178,7 +1299,7 @@ public class EffectStudioScreen extends Screen {
         for (JsonElement element : fx.getAsJsonArray("layers")) {
             JsonObject layer = element.getAsJsonObject();
             String layerAt = layer.has("at") && layer.get("at").isJsonPrimitive() ? layer.get("at").getAsString() : "drips";
-            if (!"seep".equals(layer.has("type") ? layer.get("type").getAsString() : "") || !layerAt.equals(at)) {
+            if (!editsSeep(layer, fx) || !layerAt.equals(at)) {
                 continue;
             }
             JsonArray perPoint = layer.has("point_faces") && layer.get("point_faces").isJsonArray() ? layer.getAsJsonArray("point_faces") : new JsonArray();
@@ -1223,7 +1344,7 @@ public class EffectStudioScreen extends Screen {
 
     private List<double[]> arrows() {
         var result = new ArrayList<double[]>();
-        if (session.tab != 2 || placing != null || adding != null || pickingBlocks != null || facePicking || pickingPort) {
+        if (session.layer < 0 || placing != null || adding != null || pickingBlocks != null || facePicking || pickingPort) {
             return result;
         }
         Identifier id = selectedId();
@@ -1235,7 +1356,7 @@ public class EffectStudioScreen extends Screen {
         JsonArray layers = fx.getAsJsonArray("layers");
         for (int i = 0; i < layers.size(); i++) {
             JsonObject layer = layers.get(i).getAsJsonObject();
-            if (!"emitter".equals(layer.has("type") ? layer.get("type").getAsString() : "") || (layer.has("off") && layer.get("off").getAsBoolean())) {
+            if (i != session.layer || !"emitter".equals(layer.has("type") ? layer.get("type").getAsString() : "") || (layer.has("off") && layer.get("off").getAsBoolean())) {
                 continue;
             }
             String at = layer.has("at") ? layer.get("at").getAsString() : "emit";
@@ -1388,23 +1509,24 @@ public class EffectStudioScreen extends Screen {
         addRenderableWidget(builder.bounds(x, y, w, 14).build());
     }
 
-    private void buildSpotRows(int px, int top) {
+    void spotRows(List<EffectInspector.Row> rows, int px, int w, @Nullable JsonObject only) {
         JsonObject anchors = selectedAnchors();
         JsonObject fx = base(selectedId());
         Set<String> linked = linkedOf(fx);
-        var rows = new ArrayList<Runnable[]>();
-        int right = px + PANEL;
+        Set<String> own = only == null ? null : spotsOf(only, anchors);
+        int right = px + w;
         for (int i = 0; i < spots.size(); i++) {
             String spot = spots.get(i);
+            if (own != null && !own.contains(spot)) {
+                continue;
+            }
             int color = SPOT_COLORS[i % SPOT_COLORS.length];
             boolean arcs = linked.contains(spot);
             List<double[]> points = pointsOf(anchors.get(spot));
             List<int[]> links = arcs ? linksOf(fx, spot) : List.of();
-            int headerIndex = rows.size();
             int rowColor = color;
-            rows.add(new Runnable[]{() -> {
-                int ry = rowY(headerIndex, top);
-                rowLabels.add(new Object[]{px, ry + 3, font.plainSubstrByWidth(pretty(spot), PANEL - 20), rowColor});
+            rows.add(new EffectInspector.Row(16, ry -> {
+                rowLabels.add(new Object[]{px, ry + 3, font.plainSubstrByWidth(pretty(spot), w - 20), rowColor});
                 if (!arcs) {
                     smallButton(right - 14, ry, 14, Component.literal("+"), "add", () -> {
                         adding = adding != null && adding.equals(spot) ? null : spot;
@@ -1416,12 +1538,10 @@ public class EffectStudioScreen extends Screen {
                         rebuildWidgets();
                     });
                 }
-            }});
+            }));
             for (int j = 0; j < points.size(); j++) {
                 int index = j;
-                int rowIndex = rows.size();
-                rows.add(new Runnable[]{() -> {
-                    int ry = rowY(rowIndex, top);
+                rows.add(new EffectInspector.Row(16, ry -> {
                     var neighbours = new StringBuilder();
                     for (int[] l : links) {
                         int other = l[0] == index ? l[1] : -1;
@@ -1433,8 +1553,8 @@ public class EffectStudioScreen extends Screen {
                     boolean from = spot.equals(adding) && index == linkFrom;
                     String text = (selected ? "> " : "") + Component.translatable("gui.mm.effect_studio.point", index + 1).getString()
                             + (arcs ? " \u2192 " + (neighbours.isEmpty() ? "-" : neighbours) : "");
-                    int width = PANEL - (arcs ? 32 : 16);
-                    smallButton(px, ry, width, Component.literal(font.plainSubstrByWidth(text, width - 6))
+                    int wide = w - (arcs ? 32 : 16);
+                    smallButton(px, ry, wide, Component.literal(font.plainSubstrByWidth(text, wide - 6))
                             .withStyle(from ? ChatFormatting.YELLOW : ChatFormatting.WHITE), null, () -> pickRow(spot, index));
                     if (arcs) {
                         smallButton(right - 30, ry, 14, Component.literal("+"), "link", () -> {
@@ -1451,40 +1571,38 @@ public class EffectStudioScreen extends Screen {
                             }
                         });
                     }
-                }});
+                }));
             }
             if (arcs && !links.isEmpty()) {
-                int arcsHeader = rows.size();
-                rows.add(new Runnable[]{() -> rowLabels.add(new Object[]{px + 4, rowY(arcsHeader, top) + 3,
-                        Component.translatable("gui.mm.effect_studio.arcs").getString(), 0xFFA0A0A0})});
+                rows.add(new EffectInspector.Row(16, ry -> rowLabels.add(new Object[]{px + 4, ry + 3,
+                        Component.translatable("gui.mm.effect_studio.arcs").getString(), 0xFFA0A0A0})));
                 for (int[] l : links) {
                     int a = l[0];
                     int b = l[1];
-                    int rowIndex = rows.size();
-                    rows.add(new Runnable[]{() -> {
-                        int ry = rowY(rowIndex, top);
+                    rows.add(new EffectInspector.Row(16, ry -> {
                         rowLabels.add(new Object[]{px + 8, ry + 3, (a + 1) + " \u2014 " + (b + 1), rowColor});
                         smallButton(right - 14, ry, 14, Component.literal("x"), "unlink_one", () -> removeLink(spot, a, b));
-                    }});
+                    }));
                 }
             }
         }
         for (String glow : glowAnchors(fx)) {
+            if (own != null && !own.contains(glow)) {
+                continue;
+            }
             JsonElement anchorValue = anchors.get(glow);
             boolean keyed = anchorValue != null && anchorValue.isJsonPrimitive() && anchorValue.getAsJsonPrimitive().isString();
             boolean listed = anchorValue != null && anchorValue.isJsonObject() && anchorValue.getAsJsonObject().has("blocks");
             if (!keyed && !listed) {
                 continue;
             }
-            int rowIndex = rows.size();
-            rows.add(new Runnable[]{() -> {
-                int ry = rowY(rowIndex, top);
+            rows.add(new EffectInspector.Row(16, ry -> {
                 JsonElement value = anchors.get(glow);
                 String status = value.isJsonPrimitive()
                         ? Component.translatable("gui.mm.effect_studio.blocks.all", value.getAsString()).getString()
                         : Component.translatable("gui.mm.effect_studio.blocks.count", blockList(value).size()).getString();
                 boolean picking = glow.equals(pickingBlocks);
-                rowLabels.add(new Object[]{px, ry + 3, font.plainSubstrByWidth(picking ? status : pretty(glow) + ": " + status, PANEL - (picking ? 78 : 40)), 0xFFFFE080});
+                rowLabels.add(new Object[]{px, ry + 3, font.plainSubstrByWidth(picking ? status : pretty(glow) + ": " + status, w - (picking ? 78 : 40)), 0xFFFFE080});
                 if (picking) {
                     smallButtonTip(right - 74, ry, 36, Component.translatable("gui.mm.effect_studio.blocks.clear"),
                             "blocks.clear_tip", () -> {
@@ -1506,14 +1624,80 @@ public class EffectStudioScreen extends Screen {
                             }
                             rebuildWidgets();
                         });
-            }});
+            }));
         }
-        int visible = Math.max(1, (height - 8 - top) / 16);
-        spotScrollMax = Math.max(0, rows.size() - visible);
-        spotScroll = Math.max(0, Math.min(spotScroll, spotScrollMax));
-        for (int r = spotScroll; r < rows.size() && r < spotScroll + visible; r++) {
-            rows.get(r)[0].run();
+    }
+
+    private static String anchorKindOf(String name) {
+        if (!OWN_HEIGHT.matcher(name).matches() && !OWN_DERIVED.matcher(name).matches()) {
+            return name;
         }
+        String suffix = name.substring(name.lastIndexOf('_') + 1);
+        return suffix.equals("top") ? "seep_top" : suffix;
+    }
+
+    private static String spotOf(String name, JsonObject anchors) {
+        if (OWN_HEIGHT.matcher(name).matches() || OWN_DERIVED.matcher(name).matches()) {
+            return name.substring(0, name.lastIndexOf('_'));
+        }
+        String source = DERIVED.contains(name) || VERTICAL.contains(name) ? sourceName(anchors) : null;
+        return source == null ? name : source;
+    }
+
+    private static Set<String> spotsOf(JsonObject layer, JsonObject anchors) {
+        var result = new HashSet<String>();
+        for (String key : new String[]{"at", "from", "to", "top"}) {
+            String name = anchorName(layer, key);
+            if (name != null) {
+                result.add(spotOf(name, anchors));
+            }
+        }
+        if (result.isEmpty() && layer.has("type") && "glow".equals(layer.get("type").getAsString())) {
+            result.add("glow");
+        }
+        return result;
+    }
+
+    void dropUnused() {
+        JsonObject fx = selectedId() == null ? null : session.edited.get(selectedId());
+        if (fx == null || !fx.has("layers")) {
+            return;
+        }
+        JsonObject anchors = selectedAnchors();
+        for (String name : anchors.keySet().toArray(new String[0])) {
+            String spot = spotOf(name, anchors);
+            if (!OWN_SPOT.matcher(spot).matches() && !OWN_BLOCKS.matcher(spot).matches() || spot.equals(sourceName(anchors))) {
+                continue;
+            }
+            boolean used = false;
+            for (JsonElement element : fx.getAsJsonArray("layers")) {
+                used |= element.isJsonObject() && spotsOf(element.getAsJsonObject(), anchors).contains(spot);
+            }
+            if (!used) {
+                anchors.remove(name);
+                session.dirty = true;
+            }
+        }
+    }
+
+    private void followSpot(String spot) {
+        JsonObject fx = selectedId() == null ? null : base(selectedId());
+        if (session.layer < 0 || fx == null || !fx.has("layers")) {
+            return;
+        }
+        JsonObject anchors = selectedAnchors();
+        JsonArray layers = fx.getAsJsonArray("layers");
+        if (session.layer < layers.size() && spotsOf(layers.get(session.layer).getAsJsonObject(), anchors).contains(spot)) {
+            return;
+        }
+        for (int i = 0; i < layers.size(); i++) {
+            JsonObject layer = layers.get(i).getAsJsonObject();
+            if (!(layer.has("off") && layer.get("off").getAsBoolean()) && spotsOf(layer, anchors).contains(spot)) {
+                session.layer = i;
+                return;
+            }
+        }
+        session.layer = -1;
     }
 
     private static Set<String> glowAnchors(@Nullable JsonObject fx) {
@@ -1604,10 +1788,6 @@ public class EffectStudioScreen extends Screen {
         rebuildWidgets();
     }
 
-    private int rowY(int row, int top) {
-        return top + (row - spotScroll) * 16;
-    }
-
     @Nullable
     private Handle findHandle(String name, int index) {
         for (Handle h : handles()) {
@@ -1663,7 +1843,7 @@ public class EffectStudioScreen extends Screen {
     private static List<String> spotNames(JsonObject anchors) {
         var names = new ArrayList<String>();
         for (var entry : anchors.entrySet()) {
-            if (entry.getValue().isJsonArray() && !DERIVED.contains(entry.getKey()) && !vertical(entry.getKey())) {
+            if (entry.getValue().isJsonArray() && !DERIVED.contains(entry.getKey()) && !OWN_DERIVED.matcher(entry.getKey()).matches() && !vertical(entry.getKey())) {
                 names.add(entry.getKey());
             }
         }
@@ -1901,6 +2081,25 @@ public class EffectStudioScreen extends Screen {
         steps.clear();
     }
 
+    void cancelNewSpot() {
+        if (newSpot == null) {
+            return;
+        }
+        if (!hasNewSpotPoints()) {
+            swapNewSpot(false);
+        }
+        if (newSpot.equals(adding)) {
+            adding = null;
+        }
+        newSpot = null;
+    }
+
+    void relabel() {
+        if (effectButton != null && selectedId() != null) {
+            effectButton.setMessage(Component.literal(font.plainSubstrByWidth(label(session.effects.get(session.selected)), panel - 20) + " \u25BC"));
+        }
+    }
+
     private boolean hasNewSpotPoints() {
         return newSpotEffect != null && newSpotEffect.has("anchors") && newSpotEffect.get("anchors").isJsonObject()
                 && newSpotEffect.getAsJsonObject("anchors").has(newSpot);
@@ -1937,6 +2136,11 @@ public class EffectStudioScreen extends Screen {
             return false;
         }
         String type = layer.has("type") ? layer.get("type").getAsString() : "";
+        String end = type.equals("beam") && spot.equals(anchorName(layer, "from")) ? anchorName(layer, "to") : null;
+        if (end != null && (anchorKindOf(end).equals("sky") || anchorKindOf(end).equals("landing"))) {
+            layer.addProperty("to", spot + "_" + anchorKindOf(end));
+            return true;
+        }
         String key = type.equals("seep") ? "top" : type.equals("drip") || type.equals("pool") || type.equals("stream") ? "to" : null;
         String anchorKey = type.equals("stream") ? "from" : "at";
         if (key == null || !spot.equals(anchorName(layer, anchorKey))) {
@@ -1957,6 +2161,15 @@ public class EffectStudioScreen extends Screen {
             for (JsonElement element : fx.getAsJsonArray("layers")) {
                 JsonObject layer = element.getAsJsonObject();
                 String type = layer.has("type") ? layer.get("type").getAsString() : "";
+                for (String key : new String[]{"at", "from", "to"}) {
+                    String derived = anchorName(layer, key);
+                    if (derived != null && OWN_DERIVED.matcher(derived).matches() && name.equals(derived.substring(0, derived.lastIndexOf('_')))) {
+                        JsonElement value = autoAll(anchorKindOf(derived), anchors.get(name), null, null);
+                        if (value != null) {
+                            anchors.add(derived, value);
+                        }
+                    }
+                }
                 String spot = anchorName(layer, type.equals("stream") ? "from" : "at");
                 if (!name.equals(spot)) {
                     continue;
@@ -2046,7 +2259,7 @@ public class EffectStudioScreen extends Screen {
         return new EffectStudio.Snapshot(effects, edited, originals, sliders, new HashMap<>(session.colors), session.selected);
     }
 
-    private void remember() {
+    void remember() {
         session.unsaved = true;
         session.undo.add(snapshot());
         if (session.undo.size() > 100) {
@@ -2066,6 +2279,7 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void restore(EffectStudio.Snapshot snapshot) {
+        newSpot = null;
         for (var entry : session.edited.entrySet()) {
             if (snapshot.edited().containsKey(entry.getKey())) {
                 continue;
@@ -2089,6 +2303,7 @@ public class EffectStudioScreen extends Screen {
         session.colors.clear();
         session.colors.putAll(snapshot.colors());
         session.selected = snapshot.selected();
+        session.layer = -1;
         session.unsaved = true;
         for (var entry : session.edited.entrySet()) {
             try {
@@ -2103,7 +2318,6 @@ public class EffectStudioScreen extends Screen {
         steps.clear();
         deselect();
         pickingBlocks = null;
-        spotScroll = 0;
         rebuildWidgets();
         setFocused(null);
     }
@@ -2141,7 +2355,7 @@ public class EffectStudioScreen extends Screen {
         for (var entry : anchors.entrySet()) {
             String name = entry.getKey();
             JsonElement value = entry.getValue();
-            if (DERIVED.contains(name) && !VERTICAL.contains(name)) {
+            if (DERIVED.contains(name) && !VERTICAL.contains(name) || OWN_DERIVED.matcher(name).matches()) {
                 continue;
             }
             if (value.isJsonArray()) {
@@ -2336,7 +2550,7 @@ public class EffectStudioScreen extends Screen {
             }
         }
         if (removable.size() < targets.size()) {
-            minecraft.player.sendOverlayMessage(Component.translatable("gui.mm.effect_studio.kept_one"));
+            toast("kept_one");
         }
         if (removable.isEmpty()) {
             return;
@@ -2415,6 +2629,7 @@ public class EffectStudioScreen extends Screen {
         effect.addProperty("fx", copy.toString());
         session.effects.add(effect);
         session.selected = session.effects.size() - 1;
+        session.layer = -1;
         session.dirty = true;
         deselect();
         rebuildWidgets();
@@ -2491,6 +2706,13 @@ public class EffectStudioScreen extends Screen {
                 }
             }
         }
+        for (String suffix : new String[]{"_landing", "_sky"}) {
+            List<double[]> list = pointsOf(copyAnchors.get(h.name() + suffix));
+            if (list.size() > 1) {
+                double[] q = list.get(Math.min(h.index(), list.size() - 1));
+                copyAnchors.add(h.name() + suffix, point(q[0], q[1], q[2]));
+            }
+        }
         for (String suffix : new String[]{"_floor", "_top"}) {
             JsonElement value = copyAnchors.get(h.name() + suffix);
             if (value != null && value.isJsonArray() && !value.getAsJsonArray().isEmpty() && value.getAsJsonArray().get(0).isJsonArray()) {
@@ -2501,6 +2723,7 @@ public class EffectStudioScreen extends Screen {
         removePoint(h);
         session.effects.add(effect);
         session.selected = session.effects.size() - 1;
+        session.layer = -1;
         session.dirty = true;
         deselect();
         rebuildWidgets();
@@ -2951,7 +3174,7 @@ public class EffectStudioScreen extends Screen {
             }
             String from = layer.get("from").getAsString();
             String to = layer.get("to").getAsString();
-            if (from.equals(to) || DERIVED.contains(to) || DERIVED.contains(from)) {
+            if (from.equals(to) || DERIVED.contains(anchorKindOf(to)) || DERIVED.contains(anchorKindOf(from))) {
                 continue;
             }
             if (name.equals(from)) {
@@ -3036,6 +3259,70 @@ public class EffectStudioScreen extends Screen {
     }
 
     private void startPlacing(String preset) {
+        startPlacing(preset, null);
+    }
+
+    private static String freeName(String base, JsonObject anchors, java.util.Collection<String> taken) {
+        String name = base;
+        for (int n = 2; anchors.has(name) || taken.contains(name); n++) {
+            name = base + "_" + n;
+        }
+        return name;
+    }
+
+    private static void renameAnchors(JsonArray layers, Map<String, String> names) {
+        for (JsonElement element : layers) {
+            JsonObject layer = element.getAsJsonObject();
+            for (String key : new String[]{"at", "from", "to", "top"}) {
+                if (layer.has(key) && layer.get(key).isJsonPrimitive() && names.containsKey(layer.get(key).getAsString())) {
+                    layer.addProperty(key, names.get(layer.get(key).getAsString()));
+                }
+            }
+        }
+    }
+
+    private String ownNames(JsonArray layers, String part, JsonObject anchors) {
+        var names = new LinkedHashMap<String, String>();
+        String spot = freeName(part + "_spot", anchors, List.of());
+        boolean first = true;
+        for (JsonElement element : layers) {
+            JsonObject layer = element.getAsJsonObject();
+            boolean area = mainAnchor(layer) == null;
+            for (String key : new String[]{"at", "from", "to", "top"}) {
+                String name = anchorName(layer, key);
+                if (name == null || names.containsKey(name)) {
+                    continue;
+                }
+                if (area || name.equals("block") || name.equals("below")) {
+                    names.put(name, freeName(part + "_blocks", anchors, names.values()));
+                } else if (AUTO.contains(name)) {
+                    names.put(name, spot + "_" + (name.equals("seep_top") ? "top" : name));
+                } else if (first) {
+                    first = false;
+                    names.put(name, spot);
+                } else {
+                    names.put(name, freeName(part + "_" + name + "_spot", anchors, names.values()));
+                }
+            }
+        }
+        for (var entry : names.entrySet()) {
+            if (AUTO.contains(entry.getKey())) {
+                autoKinds.put(entry.getValue(), entry.getKey());
+            }
+        }
+        renameAnchors(layers, names);
+        return spot;
+    }
+
+    private void startPlacing(String preset, @Nullable JsonObject into) {
+        JsonObject source = preset(preset);
+        if (source == null) {
+            return;
+        }
+        placingInto = into;
+        placingName = null;
+        placingJson = source.deepCopy();
+        autoKinds.clear();
         placing = preset;
         placingStarts++;
         adding = null;
@@ -3053,8 +3340,13 @@ public class EffectStudioScreen extends Screen {
             pending.remove(key);
         }
         var seen = new LinkedHashMap<String, String>();
-        JsonArray presetLayers = preset(preset).getAsJsonArray("layers").deepCopy();
+        JsonArray presetLayers = placingJson.getAsJsonArray("layers");
         fillAnchors(presetLayers, null);
+        String spotName = "spot";
+        if (into != null) {
+            JsonObject anchors = into.has("anchors") && into.get("anchors").isJsonObject() ? into.getAsJsonObject("anchors") : new JsonObject();
+            spotName = ownNames(presetLayers, presetName(preset), anchors);
+        }
         for (JsonElement element : presetLayers) {
             JsonObject layer = element.getAsJsonObject();
             String type = layer.has("type") ? layer.get("type").getAsString() : "";
@@ -3068,13 +3360,13 @@ public class EffectStudioScreen extends Screen {
             for (String key : new String[]{"at", "from", "to", "top"}) {
                 String name = anchorName(layer, key);
                 if (name != null) {
-                    seen.putIfAbsent(name, AUTO.contains(name) ? "auto" : area ? "area" : "point");
+                    seen.putIfAbsent(name, AUTO.contains(name) || autoKinds.containsKey(name) ? "auto" : area ? "area" : "point");
                 }
             }
         }
         seen.forEach((name, kind) -> steps.add(new String[]{name, kind}));
         if (currentStep() == null) {
-            steps.add(0, new String[]{"spot", "point"});
+            steps.add(0, new String[]{spotName, "point"});
         }
     }
 
@@ -3091,6 +3383,48 @@ public class EffectStudioScreen extends Screen {
             }
         }
         return null;
+    }
+
+    private boolean useSpot(double mouseX, double mouseY) {
+        String[] step = currentStep();
+        if (placingInto == null || step == null || !step[1].equals("point") || pending.has(step[0]) || !session.effects.contains(placingInto)
+                || session.selected < 0 || session.effects.get(session.selected) != placingInto) {
+            return false;
+        }
+        Handle h = handleAt(mouseX, mouseY, null);
+        if (h == null || h.height()) {
+            return false;
+        }
+        JsonObject anchors = selectedAnchors();
+        JsonElement points = anchors.get(h.name());
+        if (linkedOf(placingJson).contains(step[0]) && pointsOf(points).size() < 2) {
+            pending.add(step[0], points.deepCopy());
+            held = step[0];
+            return true;
+        }
+        boolean main = h.name().equals(sourceName(anchors));
+        if (main || OWN_SPOT.matcher(h.name()).matches()) {
+            var names = new HashMap<String, String>();
+            String old = step[0];
+            names.put(old, h.name());
+            for (String[] other : steps) {
+                String kind = autoKinds.get(other[0]);
+                if (kind != null && !kind.equals("block") && !kind.equals("below") && other[0].startsWith(old + "_")) {
+                    String next = main ? kind : h.name() + "_" + (kind.equals("seep_top") ? "top" : kind);
+                    names.put(other[0], next);
+                    autoKinds.put(next, kind);
+                    other[0] = next;
+                }
+            }
+            step[0] = h.name();
+            renameAnchors(placingJson.getAsJsonArray("layers"), names);
+        }
+        pending.add(step[0], points.deepCopy());
+        faces.put(step[0], faceOf(new double[]{h.x(), h.y(), h.z()}));
+        if (currentStep() == null) {
+            finish();
+        }
+        return true;
     }
 
     private void click(BlockHitResult hit) {
@@ -3115,7 +3449,7 @@ public class EffectStudioScreen extends Screen {
             }
             faces.put(step[0], hit.getDirection());
             appendPoint(pending, step[0], point(at.x + origin.getX(), at.y + origin.getY(), at.z + origin.getZ()));
-            boolean needsMore = linkedOf(preset(placing)).contains(step[0]) && pointsOf(pending.get(step[0])).size() < 2;
+            boolean needsMore = linkedOf(placingJson).contains(step[0]) && pointsOf(pending.get(step[0])).size() < 2;
             held = Minecraft.getInstance().hasControlDown() || needsMore ? step[0] : null;
         }
         if (currentStep() == null) {
@@ -3123,7 +3457,141 @@ public class EffectStudioScreen extends Screen {
         }
     }
 
+    private static List<double[]> ends(JsonObject anchors, String name, List<double[]> from) {
+        JsonElement value = anchors.get(name);
+        if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+            var result = new ArrayList<double[]>();
+            for (double[] p : from) {
+                result.add(new double[]{p[0], value.getAsDouble(), p[2]});
+            }
+            return result;
+        }
+        return pointsOf(value);
+    }
+
+    private static JsonObject single(JsonObject layer) {
+        var layers = new JsonArray();
+        layers.add(layer);
+        var fx = new JsonObject();
+        fx.add("layers", layers);
+        return fx;
+    }
+
+    private List<double[][]> segments(JsonObject layer, JsonObject anchors) {
+        var result = new ArrayList<double[][]>();
+        String type = layer.has("type") ? layer.get("type").getAsString() : "";
+        String main = mainAnchor(layer);
+        List<double[]> from = main == null ? List.of() : pointsOf(anchors.get(main));
+        String endName = anchorName(layer, type.equals("seep") ? "top" : "to");
+        List<double[]> to = endName == null ? List.of() : ends(anchors, endName, from);
+        if (type.equals("beam") && main != null && main.equals(endName)) {
+            for (int[] link : linksOf(single(layer), main)) {
+                if (link[0] >= 0 && link[1] >= 0 && link[0] < from.size() && link[1] < from.size()) {
+                    result.add(new double[][]{from.get(link[0]), from.get(link[1])});
+                }
+            }
+            return result;
+        }
+        boolean endless = type.equals("beam") && layer.has("endless") && layer.get("endless").getAsBoolean();
+        FxTurn turn = type.equals("beam") ? FxTurn.parse(layer) : null;
+        int count = from.isEmpty() ? 0 : type.equals("beam") ? Math.max(from.size(), to.size()) : from.size();
+        for (int i = 0; i < count; i++) {
+            double[] a = from.get(Math.min(i, from.size() - 1));
+            double[] b = to.isEmpty() ? a : to.get(Math.min(i, to.size() - 1));
+            if (type.equals("beam")) {
+                double[] d = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+                if (turn != null) {
+                    d = turn.apply(d[0], d[1], d[2]);
+                }
+                double length = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                double reach = endless && length > 1e-3 ? 64 / length : 1;
+                int pieces = endless ? 16 : 4;
+                for (int p = 0; p < pieces; p++) {
+                    double t0 = reach * p / pieces;
+                    double t1 = reach * (p + 1) / pieces;
+                    result.add(new double[][]{{a[0] + d[0] * t0, a[1] + d[1] * t0, a[2] + d[2] * t0}, {a[0] + d[0] * t1, a[1] + d[1] * t1, a[2] + d[2] * t1}});
+                }
+            } else if (type.equals("pool")) {
+                result.add(new double[][]{b, b});
+            } else if (type.equals("emitter")) {
+                double[] v = velocityOf(layer);
+                if (FxTurn.parse(layer) != null) {
+                    v = FxTurn.parse(layer).apply(v[0], v[1], v[2]);
+                }
+                result.add(new double[][]{a, {a[0] + v[0] * ARROW, a[1] + v[1] * ARROW, a[2] + v[2] * ARROW}});
+            } else if (type.equals("glow")) {
+                result.add(new double[][]{a, a});
+            } else {
+                result.add(new double[][]{a, b});
+            }
+        }
+        return result;
+    }
+
+    private boolean selectPiece(double mouseX, double mouseY, @Nullable BlockHitResult hit) {
+        var origin = model.layout().getCharGrid().getControllerPos();
+        String key = hit == null ? null : keyAt(hit.getBlockPos());
+        var found = new ArrayList<double[]>();
+        for (int i = 0; i < session.effects.size(); i++) {
+            JsonObject effect = session.effects.get(i);
+            Identifier id = effect.has("fx") ? Identifier.tryParse(effect.get("fx").getAsString()) : null;
+            JsonObject fx = id == null ? null : session.edited.getOrDefault(id, FxManager.source(id));
+            if (fx == null || !fx.has("layers") || !effect.has("anchors") || !effect.get("anchors").isJsonObject()) {
+                continue;
+            }
+            JsonObject anchors = effect.getAsJsonObject("anchors");
+            JsonArray layers = fx.getAsJsonArray("layers");
+            for (int j = 0; j < layers.size(); j++) {
+                JsonObject layer = layers.get(j).getAsJsonObject();
+                if (layer.has("off") && layer.get("off").getAsBoolean()) {
+                    continue;
+                }
+                double best = Double.MAX_VALUE;
+                for (double[][] segment : segments(layer, anchors)) {
+                    double[] s0 = view.project(segment[0][0] - origin.getX(), segment[0][1] - origin.getY(), segment[0][2] - origin.getZ());
+                    double[] s1 = view.project(segment[1][0] - origin.getX(), segment[1][1] - origin.getY(), segment[1][2] - origin.getZ());
+                    if (s0 != null && s1 != null) {
+                        best = Math.min(best, distanceToSegment(mouseX, mouseY, s0, s1));
+                    }
+                }
+                if (hit != null && "glow".equals(layer.has("type") ? layer.get("type").getAsString() : "") && mainAnchor(layer) == null) {
+                    JsonElement area = anchors.get(layer.has("at") ? layer.get("at").getAsString() : "glow");
+                    if (area != null && area.isJsonPrimitive() && area.getAsString().equals(key)) {
+                        best = 11 * 11;
+                    }
+                    for (int[] b : blockList(area)) {
+                        BlockPos at = hit.getBlockPos();
+                        if (b[0] - origin.getX() == at.getX() && b[1] - origin.getY() == at.getY() && b[2] - origin.getZ() == at.getZ()) {
+                            best = 11 * 11;
+                        }
+                    }
+                }
+                if (best < 12 * 12) {
+                    found.add(new double[]{best, i, j});
+                }
+            }
+        }
+        if (found.isEmpty()) {
+            return false;
+        }
+        found.sort(java.util.Comparator.comparingDouble(f -> f[0]));
+        int next = 0;
+        for (int f = 0; f < found.size(); f++) {
+            if ((int) found.get(f)[1] == session.selected && (int) found.get(f)[2] == session.layer) {
+                next = (f + 1) % found.size();
+            }
+        }
+        deselect();
+        session.selected = (int) found.get(next)[1];
+        session.layer = (int) found.get(next)[2];
+        rebuildWidgets();
+        return true;
+    }
+
     private void selectAt(double mouseX, double mouseY, @Nullable BlockHitResult hit) {
+        if (selectPiece(mouseX, mouseY, hit)) {
+            return;
+        }
         var origin = model.layout().getCharGrid().getControllerPos();
         String key = hit == null ? null : keyAt(hit.getBlockPos());
         int best = -1;
@@ -3189,6 +3657,7 @@ public class EffectStudioScreen extends Screen {
         if (best >= 0) {
             if (best != session.selected) {
                 deselect();
+                session.layer = -1;
             }
             session.selected = best;
             rebuildWidgets();
@@ -3209,7 +3678,7 @@ public class EffectStudioScreen extends Screen {
         long now = System.nanoTime();
         float dt = lastFrame == 0 ? 0 : Math.min(0.1f, (now - lastFrame) / 1e9f);
         lastFrame = now;
-        if (getFocused() instanceof EditBox) {
+        if (getFocused() instanceof EditBox || inspector.modal()) {
             return;
         }
         long window = minecraft.getWindow().handle();
@@ -3249,23 +3718,23 @@ public class EffectStudioScreen extends Screen {
         }
         for (String[] step : steps) {
             if (step[1].equals("auto")) {
-                JsonElement value = autoAll(step[0], source, face, firstHit == null ? null : firstHit.getBlockPos());
+                JsonElement value = autoAll(autoKinds.getOrDefault(step[0], step[0]), source, face, firstHit == null ? null : firstHit.getBlockPos());
                 if (value != null) {
                     pending.add(step[0], value);
                 }
             }
         }
         Identifier id = newEffectId();
-        JsonObject chosen = preset(placing);
-        if (chosen == null) {
+        JsonObject chosen = placingJson;
+        if (chosen == null || placingInto != null && !session.effects.contains(placingInto)) {
             placing = null;
             held = null;
             steps.clear();
             return;
         }
         JsonObject json = chosen.deepCopy();
-        fillAnchors(json.getAsJsonArray("layers"), null);
-        json.addProperty("name", presetName(placing));
+        json.addProperty("name", placingName != null && !placingName.isBlank() ? placingName
+                : placing.startsWith(PART) ? partLabel(presetName(placing)) : presetName(placing));
         for (String name : linkedOf(json)) {
             var chain = new ArrayList<int[]>();
             int count = pointsOf(pending.get(name)).size();
@@ -3273,6 +3742,10 @@ public class EffectStudioScreen extends Screen {
                 chain.add(new int[]{i - 1, i});
             }
             setLinks(json, name, chain);
+        }
+        if (placingInto != null) {
+            finishInto(json.getAsJsonArray("layers"));
+            return;
         }
         try {
             FxManager.preview(id, json);
@@ -3288,9 +3761,54 @@ public class EffectStudioScreen extends Screen {
         effect.add("anchors", pending.deepCopy());
         session.effects.add(effect);
         session.selected = session.effects.size() - 1;
+        session.layer = json.getAsJsonArray("layers").size() == 1 ? 0 : -1;
         session.dirty = true;
         placing = null;
         steps.clear();
+        rebuildWidgets();
+    }
+
+    private void finishInto(JsonArray added) {
+        placing = null;
+        steps.clear();
+        for (int i = 0; i < session.effects.size(); i++) {
+            if (session.effects.get(i) == placingInto) {
+                session.selected = i;
+            }
+        }
+        Identifier id = selectedId();
+        JsonObject base = id == null ? null : base(id);
+        if (base == null) {
+            rebuildWidgets();
+            return;
+        }
+        remember();
+        if (!base.has("layers")) {
+            base.add("layers", new JsonArray());
+        }
+        JsonArray layers = base.getAsJsonArray("layers");
+        int at = layers.size();
+        JsonObject anchors = selectedAnchors();
+        var used = new HashSet<String>();
+        for (JsonElement element : added) {
+            JsonObject layer = element.getAsJsonObject();
+            for (String key : new String[]{"at", "from", "to", "top"}) {
+                String name = anchorName(layer, key);
+                if (name != null) {
+                    used.add(name);
+                    used.add(spotOf(name, anchors));
+                }
+            }
+            layers.add(layer);
+        }
+        for (var entry : pending.entrySet()) {
+            if (used.contains(entry.getKey()) && !anchors.has(entry.getKey())) {
+                anchors.add(entry.getKey(), entry.getValue().deepCopy());
+            }
+        }
+        session.layer = at;
+        session.dirty = true;
+        rescale(id);
         rebuildWidgets();
     }
 
@@ -3643,7 +4161,7 @@ public class EffectStudioScreen extends Screen {
             return;
         }
         var origin = model.layout().getCharGrid().getControllerPos();
-        Set<String> linked = linkedOf(preset(placing));
+        Set<String> linked = linkedOf(placingJson);
         VertexConsumer lines = buffers.getBuffer(RenderTypes.lines());
         int index = 0;
         for (String[] step : steps) {
@@ -3856,7 +4374,22 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Override
+    public void extractBackground(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(gfx, mouseX, mouseY, partialTick);
+        if (!session.collapsed) {
+            gfx.fill(0, 0, panel + 11, height, 0xA0101018);
+            gfx.fill(width - panel - 11, 0, width, height, 0xA0101018);
+        }
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
+        boolean modal = inspector.modal();
+        draw(gfx, modal ? -1000 : mouseX, modal ? -1000 : mouseY, partialTick);
+        inspector.renderModal(gfx, mouseX, mouseY, partialTick);
+    }
+
+    private void draw(GuiGraphicsExtractor gfx, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(gfx, mouseX, mouseY, partialTick);
         if (view == null) {
             return;
@@ -3882,7 +4415,7 @@ public class EffectStudioScreen extends Screen {
         }
         if (!session.collapsed) {
             gfx.text(font, Component.translatable("gui.mm.effect_studio.add_effect"), 6, 8, 0xFFFFFFFF);
-            gfx.text(font, Component.translatable("gui.mm.effect_studio.placed"), width - PANEL - 6, 8, 0xFFFFFFFF);
+            gfx.text(font, Component.translatable("gui.mm.effect_studio.placed"), width - panel - 6, 8, 0xFFFFFFFF);
         }
         String[] step = placing == null ? null : currentStep();
         boolean underside = step != null ? undersides.contains(step[0])
@@ -3890,7 +4423,10 @@ public class EffectStudioScreen extends Screen {
         Component hint;
         if (step != null) {
             String kind = step[0].equals(held) ? "held" : underside ? "underside" : step[1];
-            hint = Component.translatable("gui.mm.effect_studio.click." + kind, presetLabel(placing), step[0]);
+            hint = Component.translatable("gui.mm.effect_studio.click." + kind, presetLabel(placing), pretty(step[0]));
+            if (placingInto != null && step[1].equals("point") && !spots.isEmpty()) {
+                hint = Component.empty().append(hint).append(" ").append(Component.translatable("gui.mm.effect_studio.click.or_spot"));
+            }
         } else if (pickingBlocks != null) {
             hint = Component.translatable("gui.mm.effect_studio.click.pick", pretty(pickingBlocks));
         } else if (facePicking) {
@@ -3901,7 +4437,7 @@ public class EffectStudioScreen extends Screen {
             hint = Component.translatable("gui.mm.effect_studio.click.link", linkFrom + 1);
         } else if (adding != null) {
             hint = Component.translatable(underside ? "gui.mm.effect_studio.click.add_underside" : "gui.mm.effect_studio.click.add", adding);
-        } else if (session.tab == 2 && !arrows().isEmpty()) {
+        } else if (!arrows().isEmpty()) {
             hint = Component.translatable("gui.mm.effect_studio.arrow_hint");
         } else if (selectedId() != null && !spots.isEmpty()) {
             hint = Component.translatable("gui.mm.effect_studio.drag_hint");
@@ -3911,7 +4447,7 @@ public class EffectStudioScreen extends Screen {
         boolean wrong = underside && hover != null && hover.getDirection() != Direction.DOWN;
         int hintColor = wrong ? 0xFFFF5555 : step != null || adding != null || pickingBlocks != null || facePicking || pickingPort ? 0xFFFFFF55 : 0xFFA0A0A0;
         var hintLines = font.split(hint, viewport.w() - 12);
-        int shown = Math.min(4, hintLines.size());
+        int shown = Math.min(hintColor == 0xFFA0A0A0 ? 2 : 4, hintLines.size());
         gfx.fill(viewport.x(), viewport.y(), viewport.x() + viewport.w(), viewport.y() + 6 + shown * 10, 0x66000000);
         for (int line = 0; line < shown; line++) {
             gfx.centeredText(font, hintLines.get(line), viewport.x() + viewport.w() / 2, viewport.y() + 4 + line * 10, hintColor);
@@ -3963,6 +4499,10 @@ public class EffectStudioScreen extends Screen {
         for (Object[] label : rowLabels) {
             gfx.text(font, (String) label[2], (int) label[0], (int) label[1], (int) label[3]);
         }
+        for (Object[] icon : libIcons) {
+            inspector.icon(gfx, (JsonObject) icon[2], (int) icon[0], (int) icon[1], 14);
+        }
+        inspector.render(gfx);
         drawSeepSides(gfx, mouseX, mouseY);
         drawLibraryScroll(gfx);
         if (dragFromLibrary && placing != null && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) >= 4) {
@@ -3975,21 +4515,26 @@ public class EffectStudioScreen extends Screen {
         for (int[] dot : dots) {
             String problem = problem(dot[2]);
             int color = problem == null ? 0xFF40E040 : NOTES.contains(problem) ? 0xFFE0C040 : 0xFFE04040;
-            gfx.fill(dot[0] + 57, dot[1] + 2, dot[0] + 62, dot[1] + 7, 0xFF000000);
-            gfx.fill(dot[0] + 58, dot[1] + 3, dot[0] + 61, dot[1] + 6, color);
-            if (problem != null && mouseX >= dot[0] && mouseX < dot[0] + 64 && mouseY >= dot[1] && mouseY < dot[1] + 16) {
+            gfx.fill(dot[0], dot[1] + 4, dot[0] + 5, dot[1] + 9, 0xFF000000);
+            gfx.fill(dot[0] + 1, dot[1] + 5, dot[0] + 4, dot[1] + 8, color);
+            if (problem != null && mouseX >= dot[3] && mouseX < dot[3] + dot[4] && mouseY >= dot[1] && mouseY < dot[1] + 14) {
                 tip = problem;
             }
         }
         if (tip != null) {
             gfx.setTooltipForNextFrame(font, font.split(Component.translatable("gui.mm.effect_studio.health." + tip), 180), mouseX, mouseY);
         }
-        if (selectedId() != null && session.tab == 2 && !session.collapsed) {
-            int x = width - PANEL - 6;
-            for (int i = 0; i < COLORS.length; i++) {
-                int cx = x + (i % 5) * 26 + 3;
-                int cy = colorsY + (i / 5) * 18 + 3;
-                gfx.fill(cx, cy, cx + 18, cy + 10, 0xFF000000 | Integer.parseInt(COLORS[i].substring(1), 16));
+        String trouble = selectedId() == null || session.collapsed ? null : inspector.error();
+        Component message = System.currentTimeMillis() < noticeUntil ? notice : trouble != null ? Component.literal(trouble) : null;
+        if (message == null && selectedId() != null && !session.collapsed && inspector.warning() != null) {
+            message = Component.translatable(inspector.warning());
+        }
+        if (message != null) {
+            var lines = font.split(message, viewport.w() - 16);
+            int my = viewport.y() + viewport.h() - 36 - lines.size() * 10;
+            gfx.fill(viewport.x() + 4, my - 3, viewport.x() + viewport.w() - 4, my + lines.size() * 10 + 1, 0xC0101010);
+            for (int line = 0; line < lines.size(); line++) {
+                gfx.centeredText(font, lines.get(line), viewport.x() + viewport.w() / 2, my + line * 10, trouble != null && message != notice ? 0xFFFF7070 : 0xFFFFE080);
             }
         }
         Handle selectedHandle = handle();
@@ -4008,20 +4553,20 @@ public class EffectStudioScreen extends Screen {
             facesButton.extractRenderState(gfx, mouseX, mouseY, partialTick);
         }
         if (dropdown) {
-            int px = width - PANEL - 6;
+            int px = width - panel - 6;
             int rows = dropRows();
-            gfx.fill(px, 40, px + PANEL, 40 + rows * 16 + 2, 0xF0101010);
+            gfx.fill(px, 40, px + panel, 40 + rows * 16 + 2, 0xF0101010);
             for (int r = 0; r < rows; r++) {
                 int i = dropScroll + r;
                 int ry = 41 + r * 16;
-                boolean over = mouseX >= px && mouseX < px + PANEL && mouseY >= ry && mouseY < ry + 16;
+                boolean over = mouseX >= px && mouseX < px + panel && mouseY >= ry && mouseY < ry + 16;
                 if (over || i == session.selected) {
-                    gfx.fill(px + 1, ry, px + PANEL - 1, ry + 16, over ? 0xFF3A3A3A : 0xFF263040);
+                    gfx.fill(px + 1, ry, px + panel - 1, ry + 16, over ? 0xFF3A3A3A : 0xFF263040);
                 }
-                gfx.text(font, font.plainSubstrByWidth((i + 1) + ". " + label(session.effects.get(i)), PANEL - 8), px + 4, ry + 4, 0xFFFFFFFF);
+                gfx.text(font, font.plainSubstrByWidth((i + 1) + ". " + label(session.effects.get(i)), panel - 8), px + 4, ry + 4, 0xFFFFFFFF);
             }
             if (dropScroll + rows < session.effects.size()) {
-                gfx.centeredText(font, "\u25BC", px + PANEL / 2, 40 + rows * 16 - 6, 0xFF808080);
+                gfx.centeredText(font, "\u25BC", px + panel / 2, 40 + rows * 16 - 6, 0xFF808080);
             }
         }
         if (menu != null) {
@@ -4095,8 +4640,8 @@ public class EffectStudioScreen extends Screen {
         if (session.collapsed || libScrollMax <= 0) {
             return;
         }
-        int x = PANEL + 8;
-        int top = 42;
+        int x = panel + 8;
+        int top = LIST_TOP;
         int track = libVisible * 16;
         int bar = Math.max(12, track * libVisible / (libVisible + libScrollMax));
         int barY = top + (track - bar) * libScroll / libScrollMax;
@@ -4105,13 +4650,13 @@ public class EffectStudioScreen extends Screen {
     }
 
     private boolean overLibraryScroll(double mouseX, double mouseY) {
-        return !session.collapsed && libScrollMax > 0 && mouseX >= PANEL + 6 && mouseX < PANEL + 12 && mouseY >= 42 && mouseY < 42 + libVisible * 16;
+        return !session.collapsed && libScrollMax > 0 && mouseX >= panel + 6 && mouseX < panel + 12 && mouseY >= LIST_TOP && mouseY < LIST_TOP + libVisible * 16;
     }
 
     private void scrollLibraryTo(double mouseY) {
         int track = libVisible * 16;
         int bar = Math.max(12, track * libVisible / (libVisible + libScrollMax));
-        double fraction = (mouseY - 42 - bar / 2.0) / Math.max(1, track - bar);
+        double fraction = (mouseY - LIST_TOP - bar / 2.0) / Math.max(1, track - bar);
         int next = Math.max(0, Math.min(libScrollMax, (int) Math.round(fraction * libScrollMax)));
         if (next != libScroll) {
             libScroll = next;
@@ -4122,7 +4667,7 @@ public class EffectStudioScreen extends Screen {
     private void drawSeepSides(GuiGraphicsExtractor gfx, int mouseX, int mouseY) {
         sideHits.clear();
         Identifier id = selectedId();
-        JsonObject seep = id == null || view == null || placing != null || adding != null || facePicking || pickingPort ? null : firstSeep(base(id));
+        JsonObject seep = id == null || view == null || placing != null || adding != null || facePicking || pickingPort ? null : seepOf(base(id));
         if (seep == null) {
             return;
         }
@@ -4176,6 +4721,10 @@ public class EffectStudioScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (inspector.modal()) {
+            swallowRelease = true;
+            return inspector.clicked(event, doubleClick);
+        }
         pressX = event.x();
         pressY = event.y();
         marqueeArmed = false;
@@ -4192,15 +4741,15 @@ public class EffectStudioScreen extends Screen {
         if (dropdown) {
             dropdown = false;
             swallowRelease = true;
-            int px = width - PANEL - 6;
+            int px = width - panel - 6;
             int r = (int) ((event.y() - 41) / 16);
-            if (event.button() == 0 && event.x() >= px && event.x() < px + PANEL && event.y() >= 41 && r >= 0 && r < dropRows()) {
+            if (event.button() == 0 && event.x() >= px && event.x() < px + panel && event.y() >= 41 && r >= 0 && r < dropRows()) {
                 session.selected = dropScroll + r;
+                session.layer = -1;
                 adding = null;
                 linkFrom = -1;
                 deselect();
                 saving = false;
-                spotScroll = 0;
                 rebuildWidgets();
             }
             return true;
@@ -4307,6 +4856,7 @@ public class EffectStudioScreen extends Screen {
                 collapseTo = null;
                 if (!isSelected(h.name(), h.index())) {
                     selectOnly(h.name(), h.index());
+                    followSpot(h.height() ? spotOf(h.name(), selectedAnchors()) : h.name());
                     rebuildWidgets();
                 } else if (!group.isEmpty()) {
                     collapseTo = h;
@@ -4328,7 +4878,7 @@ public class EffectStudioScreen extends Screen {
                 && placing == null && adding == null && pickingBlocks == null && !facePicking && !pickingPort && !handles().isEmpty();
         int startsBefore = placingStarts;
         boolean handled = super.mouseClicked(event, doubleClick);
-        dragFromLibrary = event.button() == 0 && !session.collapsed && event.x() < PANEL + 8 && placing != null && placingStarts != startsBefore;
+        dragFromLibrary = event.button() == 0 && !session.collapsed && event.x() < panel + 8 && placing != null && placingStarts != startsBefore;
         deleteArmed = null;
         if (focusLater != null) {
             setFocused(focusLater);
@@ -4348,11 +4898,14 @@ public class EffectStudioScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int step = (int) Math.signum(scrollY);
-        if (dropdown && mouseX >= width - PANEL - 6) {
+        if (inspector.modal()) {
+            return inspector.scrolled(mouseX, mouseY, step);
+        }
+        if (dropdown && mouseX >= width - panel - 6) {
             dropScroll = Math.max(0, dropScroll - step);
             return true;
         }
-        if (!session.collapsed && mouseX < PANEL + 8 && mouseY >= 42) {
+        if (!session.collapsed && mouseX < panel + 8 && mouseY >= LIST_TOP) {
             int next = Math.max(0, Math.min(libScrollMax, libScroll - step));
             if (next != libScroll) {
                 libScroll = next;
@@ -4360,12 +4913,7 @@ public class EffectStudioScreen extends Screen {
             }
             return true;
         }
-        if (!session.collapsed && session.tab == 0 && !spots.isEmpty() && mouseX >= width - PANEL - 8 && mouseY >= spotsY) {
-            int next = Math.max(0, Math.min(spotScrollMax, spotScroll - (int) Math.signum(scrollY)));
-            if (next != spotScroll) {
-                spotScroll = next;
-                rebuildWidgets();
-            }
+        if (!session.collapsed && inspector.scrolled(mouseX, mouseY, step)) {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -4373,6 +4921,9 @@ public class EffectStudioScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (inspector.modal()) {
+            return true;
+        }
         if (libDrag && event.button() == 0) {
             scrollLibraryTo(event.y());
             return true;
@@ -4412,12 +4963,12 @@ public class EffectStudioScreen extends Screen {
             boolean moved = Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) >= 4;
             if (moved && placing != null && view != null) {
                 Identifier id = selectedId();
-                if (placing.startsWith(PART) && id != null && !session.collapsed && event.x() >= width - PANEL - 6) {
+                if (placing.startsWith(PART) && id != null && !session.collapsed && event.x() >= width - panel - 6) {
                     String name = placing.substring(PART.length());
                     placing = null;
                     held = null;
                     steps.clear();
-                    addPart(id, name);
+                    startAdding(name);
                     return true;
                 }
                 if (viewport.contains((int) event.x(), (int) event.y())) {
@@ -4485,7 +5036,7 @@ public class EffectStudioScreen extends Screen {
                 && Math.abs(event.x() - pressX) + Math.abs(event.y() - pressY) < 4) {
             BlockHitResult hit = view.pick(event.x(), event.y());
             if (placing != null) {
-                if (hit != null) {
+                if (!useSpot(event.x(), event.y()) && hit != null) {
                     click(hit);
                 }
             } else if (pickingBlocks != null) {
@@ -4521,7 +5072,15 @@ public class EffectStudioScreen extends Screen {
     }
 
     @Override
+    public boolean charTyped(CharacterEvent event) {
+        return inspector.typed(event) || super.charTyped(event);
+    }
+
+    @Override
     public boolean keyPressed(KeyEvent event) {
+        if (inspector.keyed(event)) {
+            return true;
+        }
         boolean typing = getFocused() instanceof EditBox;
         if (typing && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
             if (getFocused() == coords) {
@@ -4624,71 +5183,15 @@ public class EffectStudioScreen extends Screen {
         return false;
     }
 
-    private final class TurnSlider extends AbstractSliderButton {
-        private final String key;
-        private final int max;
-        private final Identifier id;
-        private int last;
-
-        TurnSlider(int x, int y, int width, String key, int max, Identifier id, JsonObject layer) {
-            super(x, y, width, 18, Component.empty(), 0);
-            this.key = key;
-            this.max = max;
-            this.id = id;
-            double now = layer.has(key) ? layer.get(key).getAsDouble() : 0;
-            if (now < 0 || now > max) {
-                now = max == 360 ? now - Math.floor(now / 360) * 360 : Math.abs(now - Math.rint(now / 360) * 360);
-            }
-            this.value = now / max;
-            this.last = degrees();
-            setTooltip(Tooltip.create(Component.translatable("gui.mm.effect_studio." + key + "_tip")));
-            updateMessage();
-        }
-
-        private int degrees() {
-            return (int) Math.round(value * max / 5) * 5;
-        }
-
-        @Override
-        protected void updateMessage() {
-            setMessage(Component.translatable("gui.mm.effect_studio." + key, degrees()));
-        }
-
-        @Override
-        public void onClick(MouseButtonEvent event, boolean doubleClick) {
-            remember();
-            super.onClick(event, doubleClick);
-        }
-
-        @Override
-        public boolean keyPressed(KeyEvent event) {
-            if (event.key() == GLFW.GLFW_KEY_LEFT || event.key() == GLFW.GLFW_KEY_RIGHT) {
-                remember();
-            }
-            return super.keyPressed(event);
-        }
-
-        @Override
-        protected void applyValue() {
-            int now = degrees();
-            if (now != last) {
-                last = now;
-                setTurn(id, key, now);
-            }
-        }
-    }
-
     private final class Slider extends AbstractSliderButton {
         private final String name;
         private final Identifier id;
-        private final double[] values;
         private final int index;
 
-        Slider(int x, int y, String name, Identifier id, double[] values, int index) {
-            super(x, y, PANEL, 20, Component.empty(), values[index]);
+        Slider(int x, int y, int width, String name, Identifier id, int index) {
+            super(x, y, width, 14, Component.empty(), sliderValues(id)[index]);
             this.name = name;
             this.id = id;
-            this.values = values;
             this.index = index;
             updateMessage();
         }
@@ -4715,7 +5218,7 @@ public class EffectStudioScreen extends Screen {
 
         @Override
         protected void applyValue() {
-            values[index] = value;
+            sliderValues(id)[index] = value;
             rescale(id);
         }
     }

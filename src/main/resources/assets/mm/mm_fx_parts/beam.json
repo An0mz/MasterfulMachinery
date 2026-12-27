@@ -1,0 +1,18 @@
+{
+  "layers": [
+    {
+      "type": "beam",
+      "from": "from",
+      "to": "to",
+      "texture": "mm:textures/fx/beam.png",
+      "blend": "additive",
+      "color": "#40e0ff",
+      "width": {
+        "idle": 0,
+        "working": 0.2
+      },
+      "scroll": 2,
+      "name": "Beam"
+    }
+  ]
+}
