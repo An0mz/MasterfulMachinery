@@ -6,7 +6,8 @@ The format is based on "Keep a Changelog" and this project follows [Semantic Ver
 
 ## [26.1.2-0.1.0] - 2026-12-26
 
-First version for Minecraft 26.1.2 on NeoForge.
+First version for Minecraft 26.1.2 on NeoForge. It has everything from 1.21.1-0.22.0, including the new
+Effect Studio, sky beams and faster effects.
 
 ### Supported mods
 Machines can be made with:
@@ -18,8 +19,45 @@ Machines can be made with:
 - **Thaumaturge** - essentia
 - **FramedBlocks** - framed blocks in structures
 
+### Moving from 1.21.1
+- If you saved an effect with a beacon beam, change its texture to
+  `minecraft:textures/entity/beacon/beacon_beam.png`. Minecraft moved that file.
+
+## [1.21.1-0.22.0] - 2026-12-26
+
+### Added
+- **Make your own effects.** Press **+ New effect** in the Effect Studio, give it a name, pick a first piece
+  and click where it goes on the machine. Press **+ Add** to add more pieces, and **Save as** to keep it in
+  **My effects** for your other machines.
+- **Share effects.** **Share** copies an effect as text. Send it to someone, and they can add it with **Paste**.
+- **Search settings.** Type a word like "endless" to find a setting on any piece of the effect.
+- Three new pieces in the Library: **Falling stream**, **Beam between two spots** and **Lightning**.
+
+### Changed
+- **The Effect Studio is now one screen.** The Advanced screen and the Spots, Layers and Look tabs are gone.
+  Pick a piece of the effect on the right and all its settings show below it.
+- Click a beam, glow or other piece in the 3D view to change it. If several overlap, click again for the next one.
+- Clicking a piece in the list no longer turns it off. Use the dot next to it.
+- The **Idle** and **Working** buttons at the top choose what you see and what you change.
+- **Whole effect** changes the colour, size and speed of every piece at once.
+- The Library is sorted into groups, with a small picture for each entry.
+- Machine effects cost less FPS, most of all when you are not looking at them. They look the same.
+- Effects you already saved keep working.
+
+## [1.21.1-0.21.0] - 2026-12-26
+
+### Added
+- **Endless sky beams.** The **Sky beam** part in the Effect Studio now goes up into the sky without
+  stopping, and a new **Beacon beam** part looks like a beacon. Both can be seen from up to 256 blocks away.
+- **Shape and Endless for any beam.** In the Effect Studio, open the Layers tab, click Advanced and pick the
+  beam. In an effect file, add `"shape": "beacon"` or `"endless": true` to a beam layer.
+
 ### Changed
 - The Effect Wand has a new animated look.
+
+### Fixed
+- Glowing blocks from the built-in effects go fully dark when the machine is idle. For effects you already
+  saved, open the glow layer in Advanced and set the Idle side of "How solid" to 0.
 
 ## [1.21.1-0.20.0] - 2026-12-24
 
