@@ -7,7 +7,7 @@ The format is based on "Keep a Changelog" and this project follows [Semantic Ver
 ## [26.1.2-0.1.0] - 2026-12-26
 
 First version for Minecraft 26.1.2 on NeoForge. It has everything from 1.21.1-0.22.0, including the new
-Effect Studio, sky beams and faster effects.
+Effect Studio, sky beams and faster effects except some mods compatibility since some of them are not on 26.1.2.
 
 ### Supported mods
 Machines can be made with:
