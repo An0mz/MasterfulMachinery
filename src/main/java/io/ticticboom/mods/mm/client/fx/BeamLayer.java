@@ -4,11 +4,18 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 public final class BeamLayer implements FxLayer {
     private static final int MAX_SEGMENTS = 64;
+    private static final double ENDLESS_LENGTH = 1024;
+    static final double ENDLESS_VIEW = 256;
+    private static final double SPIN = Math.PI / 4;
+    private static final double SHELL = 1.25 * Math.sqrt(2);
+    private static final double SHELL_ALPHA = 32 / 255.0;
 
     private final Identifier texture;
     private final String from;
@@ -30,6 +37,8 @@ public final class BeamLayer implements FxLayer {
     private final double pulseSpeed;
     private final double flicker;
     private final double taper;
+    private final boolean endless;
+    private final boolean beacon;
     @Nullable
     private final int[] links;
 
@@ -63,7 +72,13 @@ public final class BeamLayer implements FxLayer {
         pulse = number(json, "pulse", 0);
         pulseSpeed = number(json, "pulse_speed", 2.0);
         flicker = FxNoise.clamp(number(json, "flicker", 0));
-        taper = FxNoise.clamp(number(json, "taper", 0));
+        String shape = json.has("shape") ? json.get("shape").getAsString() : "flat";
+        if (!shape.equals("flat") && !shape.equals("beacon")) {
+            throw new IllegalArgumentException("beam 'shape' must be flat or beacon");
+        }
+        beacon = shape.equals("beacon");
+        endless = json.has("endless") && json.get("endless").getAsBoolean();
+        taper = endless ? 0 : FxNoise.clamp(number(json, "taper", 0));
         if (json.has("links")) {
             var list = json.getAsJsonArray("links");
             boolean flat = !list.isEmpty() && list.get(0).isJsonPrimitive();
@@ -161,6 +176,13 @@ public final class BeamLayer implements FxLayer {
             dy = v[1];
             dz = v[2];
         }
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (endless && length > 1e-3) {
+            double stretch = ENDLESS_LENGTH / length;
+            dx *= stretch;
+            dy *= stretch;
+            dz *= stretch;
+        }
         return new Beam(a[ia], a[ia + 1], a[ia + 2], a[ia] + dx, a[ia + 1] + dy, a[ia + 2] + dz, seed);
     }
 
@@ -242,16 +264,30 @@ public final class BeamLayer implements FxLayer {
         private final FxShared shared;
         private final Beam[] beams;
         private RenderType renderType;
+        private RenderType shellType;
 
         @Override
         public double reach() {
-            double turned = 0;
-            if (turn != null) {
-                for (Beam beam : beams) {
-                    turned = Math.max(turned, beam.length);
-                }
+            return Math.abs(arc) + jitter * 1.5 + Math.max(width.idle(), width.working()) * (1 + Math.abs(pulse));
+        }
+
+        @Override
+        @Nullable
+        public AABB extent() {
+            if (turn == null && !endless) {
+                return null;
             }
-            return turned + Math.abs(arc) + jitter * 1.5 + Math.max(width.idle(), width.working()) * (1 + Math.abs(pulse));
+            AABB box = null;
+            for (Beam beam : beams) {
+                var line = new AABB(beam.ax, beam.ay, beam.az, beam.ax + beam.dx, beam.ay + beam.dy, beam.az + beam.dz);
+                box = box == null ? line : box.minmax(line);
+            }
+            return box;
+        }
+
+        @Override
+        public boolean endless() {
+            return endless;
         }
 
         Beams(FxShared shared, Beam[] beams) {
@@ -283,12 +319,95 @@ public final class BeamLayer implements FxLayer {
             }
         }
 
+        private double flicker(FxContext ctx, Beam beam) {
+            return flicker > 0 ? 1 - flicker * FxNoise.value(ctx.time * 18 + beam.phase * 10, beam.seed) : 1;
+        }
+
+        private double visible(FxContext ctx, Beam beam) {
+            if (!endless || ctx.fullBright) {
+                return 1;
+            }
+            double cx = ctx.cameraX - beam.ax, cy = ctx.cameraY - beam.ay, cz = ctx.cameraZ - beam.az;
+            double t = FxNoise.clamp((cx * beam.dx + cy * beam.dy + cz * beam.dz) / (beam.length * beam.length));
+            cx -= beam.dx * t;
+            cy -= beam.dy * t;
+            cz -= beam.dz * t;
+            return FxNoise.clamp((ENDLESS_VIEW - Math.sqrt(cx * cx + cy * cy + cz * cz)) / (ENDLESS_VIEW * 0.17));
+        }
+
+        private void path(Beam beam, int steps) {
+            for (int k = 0; k <= steps; k++) {
+                double t = (double) k / steps;
+                double sag = arc * 4 * t * (1 - t);
+                double amp = jitter * Math.sin(Math.PI * t);
+                beam.px[k] = beam.ax + beam.dx * t + beam.bowX * sag + (beam.p1x * beam.offA[k] + beam.p2x * beam.offB[k]) * amp;
+                beam.py[k] = beam.ay + beam.dy * t + beam.bowY * sag + (beam.p1y * beam.offA[k] + beam.p2y * beam.offB[k]) * amp;
+                beam.pz[k] = beam.az + beam.dz * t + beam.bowZ * sag + (beam.p1z * beam.offA[k] + beam.p2z * beam.offB[k]) * amp;
+            }
+        }
+
+        private void renderBeacon(FxContext ctx, double w, double a) {
+            int steps = arc == 0 && jitter == 0 && taper == 0 ? 1 : segments;
+            int tint = FxColor.pick(portColor, color, ctx);
+            if (renderType == null) {
+                renderType = RenderTypes.beaconBeam(texture, false);
+                shellType = RenderTypes.beaconBeam(texture, true);
+            }
+            ctx.buffers.getBuffer(renderType);
+            for (int pass = 0; pass < 2; pass++) {
+                boolean shell = pass == 1;
+                for (Beam beam : beams) {
+                    double seen = beam.length < 1e-3 ? 0 : visible(ctx, beam);
+                    if (seen <= 0) {
+                        continue;
+                    }
+                    if (!shell) {
+                        path(beam, steps);
+                    }
+                    double strength = FxNoise.clamp(a * flicker(ctx, beam) * seen);
+                    double radius = Math.max(0, w * 0.5 * (1 + pulse * Math.sin(ctx.time * pulseSpeed * Math.PI * 2 + beam.phase)));
+                    int al = (int) (255 * strength * (shell ? SHELL_ALPHA : 1));
+                    VertexConsumer vc = ctx.buffers.getBuffer(shell || al < 250 ? shellType : renderType);
+                    column(ctx, vc, beam, steps, shell ? radius * SHELL : radius, shell ? SPIN : ctx.time * SPIN,
+                            shell ? textureLength * 2.5 : textureLength, FxColor.argb(al, tint, 1.0));
+                }
+            }
+        }
+
+        private void column(FxContext ctx, VertexConsumer vc, Beam beam, int steps, double radius, double angle, double length, int col) {
+            double shift = ctx.time * scroll / textureLength;
+            shift -= Math.floor(shift);
+            for (int side = 0; side < 4; side++) {
+                double c0 = Math.cos(angle + side * Math.PI / 2), s0 = Math.sin(angle + side * Math.PI / 2);
+                double x0 = beam.p1x * c0 + beam.p2x * s0, y0 = beam.p1y * c0 + beam.p2y * s0, z0 = beam.p1z * c0 + beam.p2z * s0;
+                double x1 = beam.p2x * c0 - beam.p1x * s0, y1 = beam.p2y * c0 - beam.p1y * s0, z1 = beam.p2z * c0 - beam.p1z * s0;
+                for (int k = 0; k < steps; k++) {
+                    double t0 = (double) k / steps, t1 = (double) (k + 1) / steps;
+                    double r0 = radius * (1 - taper * Math.abs(t0 * 2 - 1)), r1 = radius * (1 - taper * Math.abs(t1 * 2 - 1));
+                    double ax = beam.px[k], ay = beam.py[k], az = beam.pz[k];
+                    double bx = beam.px[k + 1], by = beam.py[k + 1], bz = beam.pz[k + 1];
+                    float v0 = (float) (t0 * beam.length / length - shift);
+                    float v1 = (float) (t1 * beam.length / length - shift);
+                    FxMesh.facing(vc, ctx.pose,
+                            ax + x0 * r0, ay + y0 * r0, az + z0 * r0, 0, v0,
+                            bx + x0 * r1, by + y0 * r1, bz + z0 * r1, 0, v1,
+                            bx + x1 * r1, by + y1 * r1, bz + z1 * r1, 1, v1,
+                            ax + x1 * r0, ay + y1 * r0, az + z1 * r0, 1, v0,
+                            col, LightCoordsUtil.FULL_BRIGHT, x0 + x1, y0 + y1, z0 + z1, 0, 1, 0);
+                }
+            }
+        }
+
         @Override
         public void render(FxContext ctx) {
             double ws = ctx.intensity.now();
             double w = width.at(ws);
             double a = alpha.at(ws) * ctx.fade;
             if (w <= 0.001 || a <= 0.005) {
+                return;
+            }
+            if (beacon) {
+                renderBeacon(ctx, w, a);
                 return;
             }
             if (renderType == null) {
@@ -300,21 +419,18 @@ public final class BeamLayer implements FxLayer {
                 if (beam.length < 1e-3) {
                     continue;
                 }
-                double flick = flicker > 0 ? 1 - flicker * FxNoise.value(ctx.time * 18 + beam.phase * 10, beam.seed) : 1;
+                double seen = visible(ctx, beam);
+                if (seen <= 0) {
+                    continue;
+                }
+                double flick = flicker(ctx, beam);
                 double bw = Math.max(0, w * (1 + pulse * Math.sin(ctx.time * pulseSpeed * Math.PI * 2 + beam.phase)));
                 int light = glow || additive ? LightCoordsUtil.FULL_BRIGHT
                         : ctx.light(beam.ax + beam.dx * 0.5, beam.ay + beam.dy * 0.5, beam.az + beam.dz * 0.5);
-                int al = (int) (255 * FxNoise.clamp(a * flick));
+                int al = (int) (255 * FxNoise.clamp(a * flick * seen));
                 int tint = FxColor.pick(portColor, color, ctx);
                 int col = additive ? FxColor.additive(al, tint) : FxColor.argb(al, tint, 1.0);
-                for (int k = 0; k <= segments; k++) {
-                    double t = (double) k / segments;
-                    double sag = arc * 4 * t * (1 - t);
-                    double amp = jitter * Math.sin(Math.PI * t);
-                    beam.px[k] = beam.ax + beam.dx * t + beam.bowX * sag + (beam.p1x * beam.offA[k] + beam.p2x * beam.offB[k]) * amp;
-                    beam.py[k] = beam.ay + beam.dy * t + beam.bowY * sag + (beam.p1y * beam.offA[k] + beam.p2y * beam.offB[k]) * amp;
-                    beam.pz[k] = beam.az + beam.dz * t + beam.bowZ * sag + (beam.p1z * beam.offA[k] + beam.p2z * beam.offB[k]) * amp;
-                }
+                path(beam, segments);
                 double lastX = 0, lastY = 0, lastZ = 0;
                 boolean haveSide = false;
                 for (int k = 0; k <= segments; k++) {

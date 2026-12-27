@@ -28,6 +28,8 @@ public final class FxInstance {
     private double lastScan = -1e9;
     private double lastLight = -1e9;
     private final double maxView;
+    final boolean endless;
+    private boolean wasFar;
     private final AABB relativeBounds;
     private AABB renderBounds;
     private AABB renderBoundsVisual;
@@ -37,18 +39,23 @@ public final class FxInstance {
                   FxLayer.State[] slots) {
     }
 
-    private FxInstance(StructureModel structure, List<EffectVisual> visuals, Rotation rotation, int generation, List<Effect> effects, AABB bounds) {
+    private FxInstance(StructureModel structure, List<EffectVisual> visuals, Rotation rotation, int generation, List<Effect> effects, AABB bounds, AABB drawn) {
         this.structure = structure;
         this.visuals = visuals;
         this.rotation = rotation;
         this.generation = generation;
         this.effects = effects;
         double view = 0;
+        boolean far = false;
         for (Effect effect : effects) {
             view = Math.max(view, effect.viewDistance());
+            for (FxLayer.State state : effect.states()) {
+                far |= state.endless();
+            }
         }
+        this.endless = far;
         this.maxView = view;
-        this.relativeBounds = bounds == null ? new AABB(0, 0, 0, 1, 1, 1) : bounds.minmax(new AABB(0, 0, 0, 1, 1, 1));
+        this.relativeBounds = drawn == null ? new AABB(0, 0, 0, 1, 1, 1) : drawn.minmax(new AABB(0, 0, 0, 1, 1, 1));
         var center = bounds == null ? new Vec3(0.5, 0.5, 0.5) : bounds.getCenter();
         this.centerX = center.x;
         this.centerY = center.y;
@@ -58,6 +65,7 @@ public final class FxInstance {
     static FxInstance create(StructureModel structure, Rotation rotation, BlockPos pos, List<EffectVisual> visuals) {
         var effects = new ArrayList<Effect>();
         AABB bounds = null;
+        AABB drawn = null;
         long seed = pos.asLong() * 0x9E3779B97F4A7C15L;
         for (int i = 0; i < visuals.size(); i++) {
             EffectVisual visual = visuals.get(i);
@@ -84,11 +92,18 @@ public final class FxInstance {
                 }
                 AABB box = anchors.bounds().inflate(reach);
                 bounds = bounds == null ? box : bounds.minmax(box);
+                drawn = drawn == null ? box : drawn.minmax(box);
+                for (FxLayer.State state : states) {
+                    AABB extent = state.extent();
+                    if (extent != null) {
+                        drawn = drawn.minmax(extent.inflate(state.reach()));
+                    }
+                }
             }
             effects.add(new Effect(i, definition, new FxIntensity(definition.rise(), definition.fall(), definition.hold()),
                     shared, definition.viewDistance(), List.copyOf(states), slots));
         }
-        return new FxInstance(structure, visuals, rotation, FxManager.generation(), List.copyOf(effects), bounds);
+        return new FxInstance(structure, visuals, rotation, FxManager.generation(), List.copyOf(effects), bounds, drawn);
     }
 
     public AABB renderBounds(BlockPos pos, AABB visual) {
@@ -98,6 +113,20 @@ public final class FxInstance {
             renderBoundsVisual = visual;
         }
         return renderBounds;
+    }
+
+    public boolean endlessNear(BlockPos pos, Vec3 camera) {
+        if (!endless) {
+            return false;
+        }
+        double x = outside(camera.x - pos.getX(), relativeBounds.minX, relativeBounds.maxX);
+        double y = outside(camera.y - pos.getY(), relativeBounds.minY, relativeBounds.maxY);
+        double z = outside(camera.z - pos.getZ(), relativeBounds.minZ, relativeBounds.maxZ);
+        return x * x + y * y + z * z <= BeamLayer.ENDLESS_VIEW * BeamLayer.ENDLESS_VIEW;
+    }
+
+    private static double outside(double value, double min, double max) {
+        return Math.max(0, Math.max(min - value, value - max));
     }
 
     @Nullable
@@ -159,6 +188,18 @@ public final class FxInstance {
             lastTime = time;
         }
         ctx.time = Math.max(time, lastTime);
+        boolean far = ctx.distance > FxSettings.distance;
+        if (wasFar && !far) {
+            for (int i = 0; i < effects.size(); i++) {
+                effects.get(i).shared().reset(working, time);
+                var states = effects.get(i).states();
+                for (int s = 0; s < states.size(); s++) {
+                    states.get(s).reset();
+                }
+            }
+            lastScan = -1e9;
+        }
+        wasFar = far;
         boolean relight = (time - lastLight > LIGHT_INTERVAL || time < lastLight) && ctx.distance <= maxView;
         if (relight) {
             lastLight = time;
@@ -166,7 +207,7 @@ public final class FxInstance {
                 effects.get(i).shared().refreshLight(ctx);
             }
         }
-        boolean scan = time - lastScan > SCAN_INTERVAL || time < lastScan;
+        boolean scan = !far && (time - lastScan > SCAN_INTERVAL || time < lastScan);
         if (scan) {
             lastScan = time;
         }
@@ -184,7 +225,9 @@ public final class FxInstance {
                 continue;
             }
             for (int s = 0; s < states.size(); s++) {
-                states.get(s).update(ctx);
+                if (!far || states.get(s).endless()) {
+                    states.get(s).update(ctx);
+                }
             }
         }
     }
@@ -193,11 +236,12 @@ public final class FxInstance {
         for (int i = 0; i < effects.size(); i++) {
             Effect effect = effects.get(i);
             double view = ctx.fullBright ? effect.viewDistance() : Math.min(effect.viewDistance(), FxSettings.distance);
-            if (ctx.distance > view) {
+            boolean near = ctx.distance <= view;
+            if (!near && !endless) {
                 continue;
             }
             double fadeStart = view * 0.83;
-            ctx.fade = (float) Math.min(1.0, (view - ctx.distance) / Math.max(1e-3, view - fadeStart));
+            float fade = (float) Math.min(1.0, (view - ctx.distance) / Math.max(1e-3, view - fadeStart));
             ctx.intensity = effect.intensity();
             ctx.portColor = effect.shared().portColor;
             ctx.portTint = effect.shared().portTint;
@@ -205,6 +249,11 @@ public final class FxInstance {
             ctx.portFlowing = effect.shared().portFlowing;
             var states = effect.states();
             for (int s = 0; s < states.size(); s++) {
+                boolean always = states.get(s).endless();
+                if (!near && !always) {
+                    continue;
+                }
+                ctx.fade = always ? 1 : fade;
                 int before = FxStats.vertices;
                 states.get(s).render(ctx);
                 FxStats.layer(states.get(s), FxStats.vertices - before);

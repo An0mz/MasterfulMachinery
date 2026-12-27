@@ -117,7 +117,7 @@ public final class FxRenderer {
         ctx.origin = pos;
         ctx.time = (level.getGameTime() + (double) partialTick) / 20.0;
         ctx.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (ctx.distance > FxSettings.distance) {
+        if (ctx.distance > FxSettings.distance && !instance.endless) {
             ctx.level = null;
             return;
         }
