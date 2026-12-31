@@ -5,8 +5,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import io.ticticboom.mods.mm.compat.oritech.BlackHoleShield;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,7 +24,7 @@ public abstract class BlackHoleBlockEntityMixin {
     private int waitTicks;
 
     @Inject(method = "serverTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/core/BlockPos;withinManhattan(Lnet/minecraft/core/BlockPos;III)Ljava/lang/Iterable;"), cancellable = true)
-    private void mm$stayContained(CallbackInfo ci, @Local(argsOnly = true) Level level, @Local(argsOnly = true, ordinal = 0) BlockPos pos) {
+    private void mm$stayContained(CallbackInfo ci, @Local(argsOnly = true) ServerLevel level, @Local(argsOnly = true, ordinal = 0) BlockPos pos) {
         BlackHoleShield.validateNearby(level, pos);
         if (BlackHoleShield.isShielded(level, pos)) {
             waitTicks = BlackHoleShield.CONTAINED_WAIT_TICKS;
@@ -34,7 +34,7 @@ public abstract class BlackHoleBlockEntityMixin {
 
     @WrapOperation(method = "serverTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;is(Lnet/minecraft/tags/TagKey;)Z"))
     private boolean mm$skipFormedStructures(BlockState state, TagKey<Block> tag, Operation<Boolean> original,
-                                            @Local(argsOnly = true) Level level, @Local(ordinal = 1) BlockPos candidate) {
+                                            @Local(argsOnly = true) ServerLevel level, @Local(ordinal = 1) BlockPos candidate) {
         return original.call(state, tag) || BlackHoleShield.isShielded(level, candidate);
     }
 }
