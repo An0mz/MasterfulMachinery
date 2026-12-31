@@ -54,6 +54,7 @@ public final class FxManager {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(), path.substring(FOLDER.length() + 1, path.length() - 5));
             try (Reader reader = entry.getValue().openAsReader()) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+                FxDefinition.upgrade(json);
                 loaded.put(id, FxDefinition.parse(id, json));
                 loadedSources.put(id, json);
             } catch (Exception e) {

@@ -265,6 +265,7 @@ public final class EffectStudio {
                 String name = fileName.substring(0, fileName.length() - 5);
                 try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                     JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+                    FxDefinition.upgrade(json);
                     FxDefinition.parse(ResourceLocation.fromNamespaceAndPath(Ref.ID, "preset"), json);
                     json.getAsJsonArray("layers").forEach(JsonElement::getAsJsonObject);
                     result.put(name, json);
@@ -344,6 +345,7 @@ public final class EffectStudio {
                 return null;
             }
             json.getAsJsonArray("layers").forEach(JsonElement::getAsJsonObject);
+            FxDefinition.upgrade(json);
             FxDefinition.parse(ResourceLocation.fromNamespaceAndPath(Ref.ID, "shared"), json);
             return json;
         } catch (Exception e) {
