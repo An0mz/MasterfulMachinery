@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and this project follows [Semantic Versioning](https://semver.org/).
 
+## [26.1.2-0.1.1] - 2026-12-31
+
+### Fixed
+- Glowing blocks in effects you already saved go dark when the machine is idle. You do not need to edit them.
+- Clouds no longer cover beams that are in front of them. With Fabulous graphics they still do.
+- Oritech black holes no longer eat a machine they are inside or near.
+
 ## [26.1.2-0.1.0] - 2026-12-26
 
 First version for Minecraft 26.1.2 on NeoForge. It has everything from 1.21.1-0.22.0, including the new
@@ -20,10 +27,6 @@ Machines can be made with:
 - **FramedBlocks** - framed blocks in structures
 - **Mystical Agriculture** - seeds, essence and crux in flex recipes
 - **Oritech** - black holes inside or near a machine do not eat it. Oritech also needs GeckoLib and Athena
-
-### Fixed
-- Glowing blocks in effects you already saved go dark when the machine is idle. You do not need to edit them.
-- Clouds no longer cover beams that are in front of them.
 
 ### Moving from 1.21.1
 - If you saved an effect with a beacon beam, change its texture to
