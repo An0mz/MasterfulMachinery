@@ -23,9 +23,12 @@ import java.util.LinkedHashMap;
 public final class FxBuffers {
     private static final LinkedHashMap<RenderType, ByteBufferBuilder> FIXED = new LinkedHashMap<>();
     private static final MultiBufferSource.BufferSource SOURCE = MultiBufferSource.immediateWithBuffers(FIXED, new ByteBufferBuilder(1536));
+    private static final LinkedHashMap<RenderType, ByteBufferBuilder> DEPTH_FIXED = new LinkedHashMap<>();
+    private static final MultiBufferSource.BufferSource DEPTH_SOURCE = MultiBufferSource.immediateWithBuffers(DEPTH_FIXED, new ByteBufferBuilder(1536));
     private static final List<MachineControllerBlockEntity> QUEUE = new ArrayList<>();
     private static float queuedTick;
     private static boolean used;
+    private static boolean depthUsed;
 
     static final MultiBufferSource BUFFERS = FxBuffers::buffer;
 
@@ -38,6 +41,18 @@ public final class FxBuffers {
         }
         used = true;
         return SOURCE.getBuffer(type);
+    }
+
+    static boolean writesDepth(FxContext ctx) {
+        return !ctx.fullBright && !Minecraft.useShaderTransparency();
+    }
+
+    static VertexConsumer depth(RenderType type) {
+        if (!DEPTH_FIXED.containsKey(type)) {
+            DEPTH_FIXED.put(type, new ByteBufferBuilder(type.bufferSize()));
+        }
+        depthUsed = true;
+        return DEPTH_SOURCE.getBuffer(type);
     }
 
     public static void queue(MachineControllerBlockEntity be, float partialTick) {
@@ -67,6 +82,16 @@ public final class FxBuffers {
             used = false;
             long start = System.nanoTime();
             SOURCE.endBatch();
+            FxStats.nanos += System.nanoTime() - start;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLastStage(RenderLevelStageEvent.AfterTranslucentParticles event) {
+        if (depthUsed) {
+            depthUsed = false;
+            long start = System.nanoTime();
+            DEPTH_SOURCE.endBatch();
             FxStats.nanos += System.nanoTime() - start;
         }
     }

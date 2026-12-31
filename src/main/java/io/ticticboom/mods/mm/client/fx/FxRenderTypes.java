@@ -24,6 +24,7 @@ import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @EventBusSubscriber(modid = Ref.ID, value = Dist.CLIENT)
 public final class FxRenderTypes {
@@ -52,23 +53,50 @@ public final class FxRenderTypes {
             .withDepthStencilState(READ_DEPTH)
             .build();
 
+    private static final RenderPipeline ADDITIVE_DEPTH = depth("fx_additive_depth").withShaderDefine("ADDITIVE").build();
+    private static final RenderPipeline TRANSLUCENT_DEPTH = depth("fx_translucent_depth").build();
+
     private static final Map<Identifier, RenderType> GLOWING = new HashMap<>();
     private static final Map<Identifier, RenderType> CULLED = new HashMap<>();
     private static final Map<Identifier, RenderType> SMOOTH = new HashMap<>();
     private static final Map<Identifier, RenderType> SMOOTH_GLOWING = new HashMap<>();
+    private static final Map<Identifier, RenderType> DEPTH = new HashMap<>();
+    private static final Map<Identifier, RenderType> GLOWING_DEPTH = new HashMap<>();
 
     private FxRenderTypes() {
+    }
+
+    private static RenderPipeline.Builder depth(String name) {
+        return RenderPipeline.builder(RenderPipelines.MATRICES_FOG_SNIPPET)
+                .withLocation(Ref.id("pipeline/" + name))
+                .withVertexShader("core/entity")
+                .withFragmentShader(Ref.id("core/fx_depth"))
+                .withShaderDefine("EMISSIVE")
+                .withShaderDefine("NO_OVERLAY")
+                .withShaderDefine("NO_CARDINAL_LIGHTING")
+                .withSampler("Sampler0")
+                .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_NONE))
+                .withVertexFormat(DefaultVertexFormat.ENTITY, VertexFormat.Mode.QUADS)
+                .withCull(false)
+                .withDepthStencilState(DepthStencilState.DEFAULT);
     }
 
     @SubscribeEvent
     public static void onRegisterPipelines(RegisterRenderPipelinesEvent event) {
         event.registerPipeline(ADDITIVE);
         event.registerPipeline(SOFT);
+        event.registerPipeline(ADDITIVE_DEPTH);
+        event.registerPipeline(TRANSLUCENT_DEPTH);
     }
 
     public static RenderType additive(Identifier texture) {
         return GLOWING.computeIfAbsent(texture, t -> RenderType.create("mm_fx_additive",
                 RenderSetup.builder(ADDITIVE).withTexture("Sampler0", t).createRenderSetup()));
+    }
+
+    public static RenderType depth(Identifier texture, boolean additive) {
+        return (additive ? GLOWING_DEPTH : DEPTH).computeIfAbsent(texture, t -> RenderType.create("mm_fx_depth",
+                RenderSetup.builder(additive ? ADDITIVE_DEPTH : TRANSLUCENT_DEPTH).withTexture("Sampler0", t).createRenderSetup()));
     }
 
     public static RenderType translucent(Identifier texture) {

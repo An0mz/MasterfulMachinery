@@ -265,6 +265,7 @@ public final class BeamLayer implements FxLayer {
         private final Beam[] beams;
         private RenderType renderType;
         private RenderType shellType;
+        private RenderType depthType;
 
         @Override
         public double reach() {
@@ -360,6 +361,7 @@ public final class BeamLayer implements FxLayer {
             if (renderType == null) {
                 renderType = RenderTypes.beaconBeam(texture, false);
                 shellType = RenderTypes.beaconBeam(texture, true);
+                depthType = FxRenderTypes.depth(texture, false);
             }
             ctx.buffers.getBuffer(renderType);
             for (int pass = 0; pass < 2; pass++) {
@@ -379,6 +381,9 @@ public final class BeamLayer implements FxLayer {
                     VertexConsumer vc = ctx.buffers.getBuffer(shell || al < 250 ? shellType : renderType);
                     column(ctx, vc, beam, steps, shell ? radius * SHELL : radius, shell ? SPIN : ctx.time * SPIN,
                             shell ? textureLength * 2.5 : textureLength, FxColor.argb(al, tint, 1.0));
+                    if (!shell && al < 250 && FxBuffers.writesDepth(ctx)) {
+                        column(ctx, FxBuffers.depth(depthType), beam, steps, radius, ctx.time * SPIN, textureLength, FxColor.argb(al, tint, 1.0));
+                    }
                 }
             }
         }
@@ -421,8 +426,10 @@ public final class BeamLayer implements FxLayer {
             }
             if (renderType == null) {
                 renderType = additive ? FxRenderTypes.additive(texture) : FxRenderTypes.translucent(texture);
+                depthType = FxRenderTypes.depth(texture, additive);
             }
             VertexConsumer vc = ctx.buffers.getBuffer(renderType);
+            VertexConsumer depth = FxBuffers.writesDepth(ctx) ? FxBuffers.depth(depthType) : null;
             double base = Math.floor(ctx.time * scroll / textureLength);
             for (Beam beam : beams) {
                 if (beam.length < 1e-3 || behind(ctx, beam, w)) {
@@ -498,6 +505,14 @@ public final class BeamLayer implements FxLayer {
                             x1 - ax1, y1 - ay1, z1 - az1, 1, v1,
                             x0 - ax0, y0 - ay0, z0 - az0, 1, v0,
                             col, light, ctx.cameraX - (x0 + x1) * 0.5, ctx.cameraY - (y0 + y1) * 0.5, ctx.cameraZ - (z0 + z1) * 0.5, 0, 1, 0);
+                    if (depth != null) {
+                        FxMesh.facing(depth, ctx.pose,
+                                x0 + ax0, y0 + ay0, z0 + az0, 0, v0,
+                                x1 + ax1, y1 + ay1, z1 + az1, 0, v1,
+                                x1 - ax1, y1 - ay1, z1 - az1, 1, v1,
+                                x0 - ax0, y0 - ay0, z0 - az0, 1, v0,
+                                col, light, ctx.cameraX - (x0 + x1) * 0.5, ctx.cameraY - (y0 + y1) * 0.5, ctx.cameraZ - (z0 + z1) * 0.5, 0, 1, 0);
+                    }
                 }
             }
         }
