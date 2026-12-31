@@ -8,6 +8,26 @@ import java.util.List;
 
 public record FxDefinition(Identifier id, double rise, double fall, double hold, double viewDistance, long seed, List<FxLayer> layers) {
 
+    private static final double OLD_IDLE_GLOW = 0.08;
+
+    public static void upgrade(JsonObject json) {
+        if (!json.has("layers")) {
+            return;
+        }
+        for (var element : json.getAsJsonArray("layers")) {
+            JsonObject layer = element.getAsJsonObject();
+            if (!layer.has("type") || !layer.get("type").getAsString().equals("glow")
+                    || layer.has("mode") && !layer.get("mode").getAsString().equals("faces")
+                    || !layer.has("alpha") || !layer.get("alpha").isJsonObject()) {
+                continue;
+            }
+            JsonObject alpha = layer.getAsJsonObject("alpha");
+            if (alpha.has("idle") && alpha.get("idle").getAsDouble() == OLD_IDLE_GLOW) {
+                alpha.addProperty("idle", 0);
+            }
+        }
+    }
+
     public static FxDefinition parse(Identifier id, JsonObject json) {
         double rise = json.has("rise") ? json.get("rise").getAsDouble() : 2.4;
         double fall = json.has("fall") ? json.get("fall").getAsDouble() : 3.6;
