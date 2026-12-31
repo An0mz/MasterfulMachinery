@@ -18,6 +18,12 @@ Machines can be made with:
 - **Replication** - matter
 - **Thaumaturge** - essentia
 - **FramedBlocks** - framed blocks in structures
+- **Mystical Agriculture** - seeds, essence and crux in flex recipes
+- **Oritech** - black holes inside or near a machine do not eat it. Oritech also needs GeckoLib and Athena
+
+### Fixed
+- Glowing blocks in effects you already saved go dark when the machine is idle. You do not need to edit them.
+- Clouds no longer cover beams that are in front of them.
 
 ### Moving from 1.21.1
 - If you saved an effect with a beacon beam, change its texture to
