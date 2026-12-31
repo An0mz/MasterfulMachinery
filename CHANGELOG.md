@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on "Keep a Changelog" and this project follows [Semantic Versioning](https://semver.org/).
 
+## [1.21.1-0.22.1] - 2026-12-31
+
+### Fixed
+- Glowing blocks in effects you already saved go dark when the machine is idle. You do not need to edit them.
+- Clouds no longer cover beams that are in front of them. With Fabulous graphics they still do.
+
 ## [1.21.1-0.22.0] - 2026-12-26
 
 ### Added
